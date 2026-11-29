@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Compras - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Compras a proveedores</h1>
+        <p>Al recibir una compra se hace entrada de stock.</p>
+
+        <h2>Nueva compra</h2>
+        <div class="row">
+          <div>
+            <label>Fecha</label>
+            <input id="fecha" type="date" />
+          </div>
+          <div>
+            <label>Proveedor</label>
+            <select id="id_proveedor"></select>
+          </div>
+        </div>
+        <button id="btnCrear">Crear compra</button>
+        <div id="msg" class="msg" style="display:none;"></div>
+
+        <h2>Agregar detalle</h2>
+        <div class="row">
+          <div>
+            <label>Compra</label>
+            <select id="det_compra"></select>
+          </div>
+          <div>
+            <label>Producto</label>
+            <select id="det_producto"></select>
+          </div>
+          <div>
+            <label>Cantidad</label>
+            <input id="det_cantidad" type="number" min="1" value="1" />
+          </div>
+          <div>
+            <label>Precio unitario</label>
+            <input id="det_precio" type="number" min="0" step="0.01" />
+          </div>
+        </div>
+        <button id="btnDetalle">Agregar detalle</button>
+
+        <h2>Listado</h2>
+        <button id="btnCargar" class="secondary">Actualizar lista</button>
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>Fecha</th>
+              <th>Proveedor</th>
+              <th>Estado</th>
+              <th>Total</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tabla"></tbody>
+        </table>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/forms.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar();
+    const msg = document.getElementById('msg');
+    document.getElementById('fecha').value = hoyISO();
+
+    async function initSelects() {
+      await fillSelect('id_proveedor', '/proveedores', function (p) { return p.id + ' - ' + p.nombre; });
+      await fillSelect('det_producto', '/productos', function (p) { return p.id + ' - ' + p.nombre; });
+    }
+
+    async function cargar() {
+      const data = await api('/compras');
+      const det = document.getElementById('det_compra');
+      det.innerHTML = '';
+      const first = document.createElement('option');
+      first.value = '';
+      first.textContent = 'Seleccionar...';
+      first.disabled = true;
+      first.selected = true;
+      det.appendChild(first);
+
+      const tbody = document.getElementById('tabla');
+      tbody.innerHTML = '';
+      data.forEach(function (c) {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = c.id + ' - ' + String(c.fecha).slice(0, 10) + ' (' + c.estado + ')';
+        det.appendChild(opt);
+
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + c.id + '</td>' +
+          '<td>' + String(c.fecha).slice(0, 10) + '</td>' +
+          '<td>' + (c.proveedores ? c.proveedores.nombre : c.id_proveedor) + '</td>' +
+          '<td>' + c.estado + '</td>' +
+          '<td>' + (c.total != null ? c.total : '-') + '</td>' +
+          '<td class="acciones">' +
+            (c.estado === 'pendiente'
+              ? '<button data-recibir="' + c.id + '">Recibir</button><button class="danger" data-del="' + c.id + '">Anular</button>'
+              : '-') +
+          '</td>';
+        tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('[data-recibir]').forEach(function (btn) {
+        btn.onclick = async function () {
+          try {
+            await api('/compras/' + btn.getAttribute('data-recibir') + '/recibir', { method: 'POST', body: '{}' });
+            showMsg(msg, 'Compra recibida: stock actualizado', 'ok');
+            await cargar();
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+
+      tbody.querySelectorAll('[data-del]').forEach(function (btn) {
+        btn.onclick = async function () {
+          if (!confirm('Anular compra #' + btn.getAttribute('data-del') + '?')) return;
+          try {
+            await api('/compras/' + btn.getAttribute('data-del'), { method: 'DELETE' });
+            showMsg(msg, 'Compra anulada', 'ok');
+            await cargar();
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+    }
+
+    document.getElementById('btnCrear').onclick = async function () {
+      try {
+        const body = {
+          fecha: requireDate('fecha', 'fecha inválida'),
+          id_proveedor: Number(requireSelect('id_proveedor', 'proveedor'))
+        };
+        const c = await api('/compras', { method: 'POST', body: JSON.stringify(body) });
+        showMsg(msg, 'Compra creada #' + c.id, 'ok');
+        await cargar();
+        document.getElementById('det_compra').value = c.id;
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    document.getElementById('btnDetalle').onclick = async function () {
+      try {
+        const id = requireSelect('det_compra', 'compra');
+        const body = {
+          id_producto: Number(requireSelect('det_producto', 'producto')),
+          cantidad: requireIntMin('det_cantidad', 1, 'La cantidad debe ser mayor a 0'),
+          precio_unitario: requireFloatMin('det_precio', 0, 'precio_unitario debe ser >= 0')
+        };
+        await api('/compras/' + id + '/detalle', { method: 'POST', body: JSON.stringify(body) });
+        showMsg(msg, 'Detalle agregado', 'ok');
+        await cargar();
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    document.getElementById('btnCargar').onclick = async function () {
+      try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
+      catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    initSelects().then(cargar).catch(function (e) { showMsg(msg, e.message, 'error'); });
+  </script>
+</body>
+</html>

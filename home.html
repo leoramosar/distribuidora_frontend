@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Inicio - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Panel</h1>
+        <p>Proyecto TP - front simple en HTML y JS.</p>
+        <p><b>Usuarios</b> = cuentas para entrar al sistema.<br>
+           <b>Empleados</b> = personal de la distribuidora (vendedores, etc).</p>
+        <ul>
+          <li><a href="usuarios.html">Usuarios</a></li>
+          <li><a href="categorias.html">Categorias</a></li>
+          <li><a href="productos.html">Productos</a></li>
+          <li><a href="clientes.html">Clientes</a></li>
+          <li><a href="empleados.html">Empleados</a></li>
+          <li><a href="proveedores.html">Proveedores</a></li>
+          <li><a href="companias.html">Companias</a></li>
+          <li><a href="pedidos.html">Pedidos</a></li>
+          <li><a href="envios.html">Envios</a></li>
+        </ul>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar('home');
+  </script>
+</body>
+</html>

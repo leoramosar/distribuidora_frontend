@@ -1,0 +1,169 @@
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  background: #f2f2f2;
+  margin: 0;
+  color: #222;
+}
+
+/* layout con menu al costado */
+.layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+.sidebar {
+  width: 180px;
+  background: #333;
+  color: #fff;
+  padding: 16px 12px;
+  box-sizing: border-box;
+}
+
+.sidebar .brand {
+  font-weight: bold;
+  margin-bottom: 16px;
+  display: block;
+}
+
+.sidebar a {
+  display: block;
+  color: #fff;
+  text-decoration: none;
+  padding: 8px 6px;
+  margin-bottom: 4px;
+  border: 1px solid transparent;
+}
+
+.sidebar a:hover {
+  background: #555;
+}
+
+.sidebar a.salir {
+  margin-top: 20px;
+  border-top: 1px solid #666;
+  padding-top: 12px;
+}
+
+.content {
+  flex: 1;
+  padding: 20px;
+}
+
+main {
+  max-width: 900px;
+  background: #fff;
+  padding: 16px;
+  border: 1px solid #ccc;
+}
+
+h1, h2 {
+  margin-top: 0;
+}
+
+label {
+  display: block;
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+input, select, button, textarea {
+  font-family: inherit;
+  font-size: 14px;
+  padding: 6px 8px;
+  margin-top: 4px;
+}
+
+input, select, textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #aaa;
+}
+
+button {
+  margin-top: 12px;
+  cursor: pointer;
+  background: #444;
+  color: #fff;
+  border: 1px solid #222;
+}
+
+button.secondary {
+  background: #777;
+}
+
+button.linkish {
+  background: transparent;
+  color: #333;
+  border: 1px solid #888;
+  width: 100%;
+}
+
+.msg {
+  margin-top: 10px;
+  padding: 8px;
+  border: 1px solid #ccc;
+  background: #fffbe6;
+}
+
+.msg.error {
+  background: #ffe6e6;
+  border-color: #cc0000;
+}
+
+.msg.ok {
+  background: #e6ffe6;
+  border-color: #008800;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+th, td {
+  border: 1px solid #ccc;
+  padding: 6px;
+  text-align: left;
+}
+
+th {
+  background: #eee;
+}
+
+.form-box {
+  max-width: 360px;
+  margin: 40px auto;
+  background: #fff;
+  padding: 16px;
+  border: 1px solid #ccc;
+}
+
+.row {
+  display: flex;
+  gap: 10px;
+}
+
+.row > * {
+  flex: 1;
+}
+
+.login-extra {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid #ddd;
+  text-align: center;
+}
+
+.acciones button {
+  margin-top: 0;
+  margin-right: 4px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+
+button.danger {
+  background: #a33;
+  border-color: #722;
+}

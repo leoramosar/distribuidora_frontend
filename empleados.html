@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Empleados - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Empleados</h1>
+        <p>Personal de la empresa (no es lo mismo que usuarios del sistema).</p>
+
+        <h2 id="formTitle">Nuevo empleado</h2>
+        <div class="row">
+          <div>
+            <label>Nombre</label>
+            <input id="nombre" />
+          </div>
+          <div>
+            <label>Apellido</label>
+            <input id="apellido" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Puesto</label>
+            <input id="puesto" />
+          </div>
+          <div>
+            <label>Salario</label>
+            <input id="salario" type="number" min="0" step="0.01" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Fecha ingreso</label>
+            <input id="fecha_ingreso" type="date" required />
+          </div>
+          <div>
+            <label>Fecha nacimiento (mayor de 18)</label>
+            <input id="fecha_nacimiento" type="date" required />
+          </div>
+          <div>
+            <label>Tipo contrato</label>
+            <select id="tipo_contrato">
+              <option value="efectivo">efectivo</option>
+              <option value="contratado">contratado</option>
+              <option value="temporal">temporal</option>
+              <option value="pasante">pasante</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Localidad</label>
+            <select id="id_localidad"></select>
+          </div>
+        </div>
+        <button id="btnGuardar">Crear</button>
+        <button id="btnCancelar" class="secondary" style="display:none;">Cancelar</button>
+        <div id="msg" class="msg" style="display:none;"></div>
+
+        <h2>Listado</h2>
+        <button id="btnCargar" class="secondary">Actualizar lista</button>
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>Nombre</th>
+              <th>Puesto</th>
+              <th>Salario</th>
+              <th>Edad</th>
+              <th>Contrato</th>
+              <th>Localidad</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tabla"></tbody>
+        </table>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/forms.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar();
+
+    const msg = document.getElementById('msg');
+    let editId = null;
+
+    function limpiar() {
+      editId = null;
+      document.getElementById('formTitle').textContent = 'Nuevo empleado';
+      document.getElementById('btnGuardar').textContent = 'Crear';
+      document.getElementById('btnCancelar').style.display = 'none';
+      ['nombre', 'apellido', 'puesto', 'salario', 'fecha_ingreso', 'fecha_nacimiento'].forEach(function (id) {
+        document.getElementById(id).value = '';
+      });
+      document.getElementById('tipo_contrato').value = 'efectivo';
+      document.getElementById('id_localidad').selectedIndex = 0;
+    }
+
+    function getBody() {
+      return {
+        nombre: document.getElementById('nombre').value,
+        apellido: document.getElementById('apellido').value,
+        puesto: document.getElementById('puesto').value,
+        salario: requireFloatMin('salario', 0, 'El salario no puede ser negativo'),
+        fecha_ingreso: requireDate('fecha_ingreso', 'fecha_ingreso inválida'),
+        fecha_nacimiento: requireMayorDe18('fecha_nacimiento'),
+        tipo_contrato: document.getElementById('tipo_contrato').value,
+        id_localidad: optionalLocalidadId()
+      };
+    }
+
+    async function initSelects() {
+      await fillSelect('id_localidad', '/localidades', labelLocalidad);
+    }
+
+    async function cargar() {
+      const data = await api('/empleados');
+      const tbody = document.getElementById('tabla');
+      tbody.innerHTML = '';
+      data.forEach(function (e) {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + e.id + '</td>' +
+          '<td>' + e.nombre + ' ' + e.apellido + '</td>' +
+          '<td>' + e.puesto + '</td>' +
+          '<td>' + e.salario + '</td>' +
+          '<td>' + (e.edad != null ? e.edad : '-') + '</td>' +
+          '<td>' + (e.tipo_contrato || '-') + '</td>' +
+          '<td>' + nombreLocalidad(e) + '</td>' +
+          '<td class="acciones">' +
+            '<button data-edit="' + e.id + '">Editar</button>' +
+            '<button class="danger" data-del="' + e.id + '">Eliminar</button>' +
+          '</td>';
+        tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('[data-edit]').forEach(function (btn) {
+        btn.onclick = async function () {
+          try {
+            const item = await api('/empleados/' + btn.getAttribute('data-edit'));
+            editId = item.id;
+            document.getElementById('nombre').value = item.nombre || '';
+            document.getElementById('apellido').value = item.apellido || '';
+            document.getElementById('puesto').value = item.puesto || '';
+            document.getElementById('salario').value = item.salario || '';
+            document.getElementById('fecha_ingreso').value = item.fecha_ingreso ? String(item.fecha_ingreso).slice(0, 10) : '';
+            document.getElementById('fecha_nacimiento').value = item.fecha_nacimiento ? String(item.fecha_nacimiento).slice(0, 10) : '';
+            document.getElementById('tipo_contrato').value = item.tipo_contrato || 'efectivo';
+            setSelectValue('id_localidad', item.id_localidad);
+            document.getElementById('formTitle').textContent = 'Editar empleado #' + item.id;
+            document.getElementById('btnGuardar').textContent = 'Guardar';
+            document.getElementById('btnCancelar').style.display = 'inline-block';
+            window.scrollTo(0, 0);
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+
+      tbody.querySelectorAll('[data-del]').forEach(function (btn) {
+        btn.onclick = async function () {
+          if (!confirm('Eliminar empleado #' + btn.getAttribute('data-del') + '?')) return;
+          try {
+            await api('/empleados/' + btn.getAttribute('data-del'), { method: 'DELETE' });
+            showMsg(msg, 'Empleado eliminado', 'ok');
+            if (String(editId) === btn.getAttribute('data-del')) limpiar();
+            await cargar();
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+    }
+
+    document.getElementById('btnCancelar').onclick = limpiar;
+    document.getElementById('btnCargar').onclick = async function () {
+      try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
+      catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+    document.getElementById('btnGuardar').onclick = async function () {
+      try {
+        const body = getBody();
+        if (editId) {
+          await api('/empleados/' + editId, { method: 'PUT', body: JSON.stringify(body) });
+          showMsg(msg, 'Empleado actualizado', 'ok');
+        } else {
+          await api('/empleados', { method: 'POST', body: JSON.stringify(body) });
+          showMsg(msg, 'Empleado creado', 'ok');
+        }
+        limpiar();
+        await cargar();
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    initSelects().then(cargar).catch(function (e) { showMsg(msg, e.message, 'error'); });
+  </script>
+</body>
+</html>

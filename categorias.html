@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Categorias - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Categorias</h1>
+
+        <h2 id="formTitle">Nueva categoria</h2>
+        <label>Nombre</label>
+        <input id="nombre" />
+        <label>Descripcion</label>
+        <input id="descripcion" />
+        <button id="btnGuardar">Crear</button>
+        <button id="btnCancelar" class="secondary" style="display:none;">Cancelar</button>
+        <div id="msg" class="msg" style="display:none;"></div>
+
+        <h2>Listado</h2>
+        <button id="btnCargar" class="secondary">Actualizar lista</button>
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>Nombre</th>
+              <th>Descripcion</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tabla"></tbody>
+        </table>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar();
+
+    const msg = document.getElementById('msg');
+    let editId = null;
+
+    function limpiar() {
+      editId = null;
+      document.getElementById('formTitle').textContent = 'Nueva categoria';
+      document.getElementById('btnGuardar').textContent = 'Crear';
+      document.getElementById('btnCancelar').style.display = 'none';
+      document.getElementById('nombre').value = '';
+      document.getElementById('descripcion').value = '';
+    }
+
+    async function cargar() {
+      const data = await api('/categorias');
+      const tbody = document.getElementById('tabla');
+      tbody.innerHTML = '';
+      data.forEach(function (c) {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + c.id + '</td>' +
+          '<td>' + c.nombre + '</td>' +
+          '<td>' + (c.descripcion || '-') + '</td>' +
+          '<td class="acciones">' +
+            '<button data-edit="' + c.id + '">Editar</button>' +
+            '<button class="danger" data-del="' + c.id + '">Eliminar</button>' +
+          '</td>';
+        tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('[data-edit]').forEach(function (btn) {
+        btn.onclick = async function () {
+          try {
+            const item = await api('/categorias/' + btn.getAttribute('data-edit'));
+            editId = item.id;
+            document.getElementById('nombre').value = item.nombre || '';
+            document.getElementById('descripcion').value = item.descripcion || '';
+            document.getElementById('formTitle').textContent = 'Editar categoria #' + item.id;
+            document.getElementById('btnGuardar').textContent = 'Guardar';
+            document.getElementById('btnCancelar').style.display = 'inline-block';
+            window.scrollTo(0, 0);
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+
+      tbody.querySelectorAll('[data-del]').forEach(function (btn) {
+        btn.onclick = async function () {
+          if (!confirm('Eliminar categoria #' + btn.getAttribute('data-del') + '?')) return;
+          try {
+            await api('/categorias/' + btn.getAttribute('data-del'), { method: 'DELETE' });
+            showMsg(msg, 'Categoria eliminada', 'ok');
+            if (String(editId) === btn.getAttribute('data-del')) limpiar();
+            await cargar();
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+    }
+
+    document.getElementById('btnCancelar').onclick = limpiar;
+    document.getElementById('btnCargar').onclick = async function () {
+      try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
+      catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+    document.getElementById('btnGuardar').onclick = async function () {
+      try {
+        const body = {
+          nombre: document.getElementById('nombre').value,
+          descripcion: document.getElementById('descripcion').value
+        };
+        if (editId) {
+          await api('/categorias/' + editId, { method: 'PUT', body: JSON.stringify(body) });
+          showMsg(msg, 'Categoria actualizada', 'ok');
+        } else {
+          await api('/categorias', { method: 'POST', body: JSON.stringify(body) });
+          showMsg(msg, 'Categoria creada', 'ok');
+        }
+        limpiar();
+        await cargar();
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    cargar().catch(function (e) { showMsg(msg, e.message, 'error'); });
+  </script>
+</body>
+</html>

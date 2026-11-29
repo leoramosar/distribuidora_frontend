@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Movimientos stock - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Movimientos de stock</h1>
+        <button id="btnCargar" class="secondary">Actualizar lista</button>
+        <div id="msg" class="msg" style="display:none;"></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>Fecha</th>
+              <th>Producto</th>
+              <th>Tipo</th>
+              <th>Cantidad</th>
+              <th>Antes</th>
+              <th>Despues</th>
+              <th>Motivo</th>
+            </tr>
+          </thead>
+          <tbody id="tabla"></tbody>
+        </table>
+      </main>
+    </div>
+  </div>
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar();
+    const msg = document.getElementById('msg');
+
+    async function cargar() {
+      const data = await api('/movimientos-stock?limit=100');
+      const tbody = document.getElementById('tabla');
+      tbody.innerHTML = '';
+      data.forEach(function (m) {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + m.id + '</td>' +
+          '<td>' + String(m.createdAt).slice(0, 19).replace('T', ' ') + '</td>' +
+          '<td>' + (m.productos ? m.productos.nombre : m.id_producto) + '</td>' +
+          '<td>' + m.tipo + '</td>' +
+          '<td>' + m.cantidad + '</td>' +
+          '<td>' + m.stock_antes + '</td>' +
+          '<td>' + m.stock_despues + '</td>' +
+          '<td>' + (m.motivo || '-') + '</td>';
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.getElementById('btnCargar').onclick = async function () {
+      try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
+      catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    cargar().catch(function (e) { showMsg(msg, e.message, 'error'); });
+  </script>
+</body>
+</html>

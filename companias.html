@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Companias - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Companias de envio</h1>
+
+        <h2 id="formTitle">Nueva compania</h2>
+        <label>Nombre</label>
+        <input id="nombre" />
+        <label>Telefono</label>
+        <input id="telefono" />
+        <label>Costo base</label>
+        <input id="costo_base" type="number" min="0" step="0.01" />
+        <label>Localidad</label>
+        <select id="id_localidad"></select>
+        <button id="btnGuardar">Crear</button>
+        <button id="btnCancelar" class="secondary" style="display:none;">Cancelar</button>
+        <div id="msg" class="msg" style="display:none;"></div>
+
+        <h2>Listado</h2>
+        <button id="btnCargar" class="secondary">Actualizar lista</button>
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>Nombre</th>
+              <th>Telefono</th>
+              <th>Costo base</th>
+              <th>Localidad</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tabla"></tbody>
+        </table>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/forms.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar();
+
+    const msg = document.getElementById('msg');
+    let editId = null;
+
+    function limpiar() {
+      editId = null;
+      document.getElementById('formTitle').textContent = 'Nueva compania';
+      document.getElementById('btnGuardar').textContent = 'Crear';
+      document.getElementById('btnCancelar').style.display = 'none';
+      document.getElementById('nombre').value = '';
+      document.getElementById('telefono').value = '';
+      document.getElementById('costo_base').value = '';
+      document.getElementById('id_localidad').selectedIndex = 0;
+    }
+
+    async function initSelects() {
+      await fillSelect('id_localidad', '/localidades', labelLocalidad);
+    }
+
+    async function cargar() {
+      const data = await api('/companias');
+      const tbody = document.getElementById('tabla');
+      tbody.innerHTML = '';
+      data.forEach(function (c) {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + c.id + '</td>' +
+          '<td>' + c.nombre + '</td>' +
+          '<td>' + (c.telefono || '-') + '</td>' +
+          '<td>' + c.costo_base + '</td>' +
+          '<td>' + nombreLocalidad(c) + '</td>' +
+          '<td class="acciones">' +
+            '<button data-edit="' + c.id + '">Editar</button>' +
+            '<button class="danger" data-del="' + c.id + '">Eliminar</button>' +
+          '</td>';
+        tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('[data-edit]').forEach(function (btn) {
+        btn.onclick = async function () {
+          try {
+            const item = await api('/companias/' + btn.getAttribute('data-edit'));
+            editId = item.id;
+            document.getElementById('nombre').value = item.nombre || '';
+            document.getElementById('telefono').value = item.telefono || '';
+            document.getElementById('costo_base').value = item.costo_base || '';
+            setSelectValue('id_localidad', item.id_localidad);
+            document.getElementById('formTitle').textContent = 'Editar compania #' + item.id;
+            document.getElementById('btnGuardar').textContent = 'Guardar';
+            document.getElementById('btnCancelar').style.display = 'inline-block';
+            window.scrollTo(0, 0);
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+
+      tbody.querySelectorAll('[data-del]').forEach(function (btn) {
+        btn.onclick = async function () {
+          if (!confirm('Eliminar compania #' + btn.getAttribute('data-del') + '?')) return;
+          try {
+            await api('/companias/' + btn.getAttribute('data-del'), { method: 'DELETE' });
+            showMsg(msg, 'Compania eliminada', 'ok');
+            if (String(editId) === btn.getAttribute('data-del')) limpiar();
+            await cargar();
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+    }
+
+    document.getElementById('btnCancelar').onclick = limpiar;
+    document.getElementById('btnCargar').onclick = async function () {
+      try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
+      catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+    document.getElementById('btnGuardar').onclick = async function () {
+      try {
+        const body = {
+          nombre: document.getElementById('nombre').value,
+          telefono: document.getElementById('telefono').value,
+          costo_base: requireFloatMin('costo_base', 0, 'El costo base no puede ser negativo'),
+          id_localidad: optionalLocalidadId()
+        };
+        if (editId) {
+          await api('/companias/' + editId, { method: 'PUT', body: JSON.stringify(body) });
+          showMsg(msg, 'Compania actualizada', 'ok');
+        } else {
+          await api('/companias', { method: 'POST', body: JSON.stringify(body) });
+          showMsg(msg, 'Compania creada', 'ok');
+        }
+        limpiar();
+        await cargar();
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    initSelects().then(cargar).catch(function (e) { showMsg(msg, e.message, 'error'); });
+  </script>
+</body>
+</html>

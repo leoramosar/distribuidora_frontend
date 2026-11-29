@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Usuarios - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Usuarios</h1>
+        <p>Cuentas para entrar al sistema. Para crear uno: <a href="registro.html">Registro</a>.</p>
+
+        <div id="msg" class="msg" style="display:none;"></div>
+        <button id="btnCargar" class="secondary">Actualizar lista</button>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>Nombre</th>
+              <th>Email</th>
+              <th>Rol</th>
+              <th>Activo</th>
+            </tr>
+          </thead>
+          <tbody id="tabla"></tbody>
+        </table>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar();
+
+    const msg = document.getElementById('msg');
+
+    async function cargar() {
+      const data = await api('/usuarios');
+      const tbody = document.getElementById('tabla');
+      tbody.innerHTML = '';
+      data.forEach(function (u) {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + u.id + '</td>' +
+          '<td>' + u.nombre + '</td>' +
+          '<td>' + (u.email || '-') + '</td>' +
+          '<td>' + u.rol + '</td>' +
+          '<td>' + (u.activo ? 'si' : 'no') + '</td>';
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.getElementById('btnCargar').onclick = async function () {
+      try {
+        await cargar();
+        showMsg(msg, 'Lista actualizada', 'ok');
+      } catch (e) {
+        showMsg(msg, e.message, 'error');
+      }
+    };
+
+    cargar().catch(function (e) {
+      showMsg(msg, e.message, 'error');
+    });
+  </script>
+</body>
+</html>

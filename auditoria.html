@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Historial / Auditoria - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Historial (auditoria)</h1>
+        <p>Registro de altas, cambios, bajas y cambios de estado.</p>
+        <button id="btnCargar" class="secondary">Actualizar lista</button>
+        <div id="msg" class="msg" style="display:none;"></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>Fecha</th>
+              <th>Entidad</th>
+              <th>Registro</th>
+              <th>Accion</th>
+              <th>Usuario</th>
+            </tr>
+          </thead>
+          <tbody id="tabla"></tbody>
+        </table>
+      </main>
+    </div>
+  </div>
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar();
+    const msg = document.getElementById('msg');
+
+    async function cargar() {
+      const data = await api('/auditoria?limit=100');
+      const tbody = document.getElementById('tabla');
+      tbody.innerHTML = '';
+      data.forEach(function (a) {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + a.id + '</td>' +
+          '<td>' + String(a.createdAt).slice(0, 19).replace('T', ' ') + '</td>' +
+          '<td>' + a.entidad + '</td>' +
+          '<td>' + a.id_registro + '</td>' +
+          '<td>' + a.accion + '</td>' +
+          '<td>' + (a.usuario_email || a.usuario_id || '-') + '</td>';
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.getElementById('btnCargar').onclick = async function () {
+      try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
+      catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    cargar().catch(function (e) { showMsg(msg, e.message, 'error'); });
+  </script>
+</body>
+</html>

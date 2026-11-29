@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Clientes - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Clientes</h1>
+
+        <h2 id="formTitle">Nuevo cliente</h2>
+        <label>Nombre</label>
+        <input id="nombre" />
+        <label>CUIT</label>
+        <input id="cuit" />
+        <label>Email</label>
+        <input id="email" />
+        <label>Telefono</label>
+        <input id="telefono" />
+        <label>Direccion</label>
+        <input id="direccion" />
+        <label>Localidad</label>
+        <select id="id_localidad"></select>
+        <button id="btnGuardar">Crear</button>
+        <button id="btnCancelar" class="secondary" style="display:none;">Cancelar</button>
+        <div id="msg" class="msg" style="display:none;"></div>
+
+        <h2>Listado</h2>
+        <button id="btnCargar" class="secondary">Actualizar lista</button>
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>Nombre</th>
+              <th>CUIT</th>
+              <th>Email</th>
+              <th>Telefono</th>
+              <th>Localidad</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tabla"></tbody>
+        </table>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/forms.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar();
+
+    const msg = document.getElementById('msg');
+    let editId = null;
+
+    function limpiar() {
+      editId = null;
+      document.getElementById('formTitle').textContent = 'Nuevo cliente';
+      document.getElementById('btnGuardar').textContent = 'Crear';
+      document.getElementById('btnCancelar').style.display = 'none';
+      ['nombre', 'cuit', 'email', 'telefono', 'direccion'].forEach(function (id) {
+        document.getElementById(id).value = '';
+      });
+      document.getElementById('id_localidad').selectedIndex = 0;
+    }
+
+    function getBody() {
+      const nombre = requireText('nombre', 'nombre es obligatorio');
+      const cuit = String(document.getElementById('cuit').value || '').trim();
+      const email = String(document.getElementById('email').value || '').trim();
+      if (cuit && !esCuitValidoFront(cuit)) throw new Error('cuit inválido');
+      if (email && !esEmailValidoFront(email)) throw new Error('email inválido');
+      return {
+        nombre: nombre,
+        cuit: cuit || null,
+        email: email || null,
+        telefono: document.getElementById('telefono').value,
+        direccion: document.getElementById('direccion').value,
+        id_localidad: optionalLocalidadId()
+      };
+    }
+
+    async function initSelects() {
+      await fillSelect('id_localidad', '/localidades', labelLocalidad);
+    }
+
+    async function cargar() {
+      const data = await api('/clientes');
+      const tbody = document.getElementById('tabla');
+      tbody.innerHTML = '';
+      data.forEach(function (c) {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + c.id + '</td>' +
+          '<td>' + c.nombre + '</td>' +
+          '<td>' + (c.cuit || '-') + '</td>' +
+          '<td>' + (c.email || '-') + '</td>' +
+          '<td>' + (c.telefono || '-') + '</td>' +
+          '<td>' + nombreLocalidad(c) + '</td>' +
+          '<td class="acciones">' +
+            '<button data-edit="' + c.id + '">Editar</button>' +
+            '<button class="danger" data-del="' + c.id + '">Eliminar</button>' +
+          '</td>';
+        tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('[data-edit]').forEach(function (btn) {
+        btn.onclick = async function () {
+          try {
+            const item = await api('/clientes/' + btn.getAttribute('data-edit'));
+            editId = item.id;
+            document.getElementById('nombre').value = item.nombre || '';
+            document.getElementById('cuit').value = item.cuit || '';
+            document.getElementById('email').value = item.email || '';
+            document.getElementById('telefono').value = item.telefono || '';
+            document.getElementById('direccion').value = item.direccion || '';
+            setSelectValue('id_localidad', item.id_localidad);
+            document.getElementById('formTitle').textContent = 'Editar cliente #' + item.id;
+            document.getElementById('btnGuardar').textContent = 'Guardar';
+            document.getElementById('btnCancelar').style.display = 'inline-block';
+            window.scrollTo(0, 0);
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+
+      tbody.querySelectorAll('[data-del]').forEach(function (btn) {
+        btn.onclick = async function () {
+          if (!confirm('Eliminar cliente #' + btn.getAttribute('data-del') + '?')) return;
+          try {
+            await api('/clientes/' + btn.getAttribute('data-del'), { method: 'DELETE' });
+            showMsg(msg, 'Cliente eliminado', 'ok');
+            if (String(editId) === btn.getAttribute('data-del')) limpiar();
+            await cargar();
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+    }
+
+    document.getElementById('btnCancelar').onclick = limpiar;
+    document.getElementById('btnCargar').onclick = async function () {
+      try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
+      catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+    document.getElementById('btnGuardar').onclick = async function () {
+      try {
+        const body = getBody();
+        if (editId) {
+          await api('/clientes/' + editId, { method: 'PUT', body: JSON.stringify(body) });
+          showMsg(msg, 'Cliente actualizado', 'ok');
+        } else {
+          await api('/clientes', { method: 'POST', body: JSON.stringify(body) });
+          showMsg(msg, 'Cliente creado', 'ok');
+        }
+        limpiar();
+        await cargar();
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    initSelects().then(cargar).catch(function (e) { showMsg(msg, e.message, 'error'); });
+  </script>
+</body>
+</html>

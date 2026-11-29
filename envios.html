@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Envios - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Envios</h1>
+
+        <h2 id="formTitle">Nuevo envio</h2>
+        <div class="row">
+          <div>
+            <label>Pedido</label>
+            <select id="id_pedido"></select>
+          </div>
+          <div>
+            <label>Tipo</label>
+            <select id="tipo_envio">
+              <option value="despacho">despacho</option>
+              <option value="retiro">retiro</option>
+            </select>
+          </div>
+          <div>
+            <label>Compania (solo despacho)</label>
+            <select id="id_compania"></select>
+          </div>
+        </div>
+        <label>Direccion</label>
+        <input id="direccion" />
+        <div class="row">
+          <div>
+            <label>Localidad</label>
+            <select id="id_localidad"></select>
+          </div>
+          <div>
+            <label>Fecha envio</label>
+            <input id="fecha_envio" type="date" />
+            <small>No puede ser anterior a hoy</small>
+          </div>
+          <div>
+            <label>Estado</label>
+            <select id="estado">
+              <option value="preparando">preparando</option>
+              <option value="en_camino">en camino</option>
+              <option value="entregado">entregado</option>
+              <option value="retirado">retirado</option>
+              <option value="cancelado">cancelado</option>
+            </select>
+          </div>
+        </div>
+        <button id="btnGuardar">Crear envio</button>
+        <button id="btnCancelar" class="secondary" style="display:none;">Cancelar</button>
+        <div id="msg" class="msg" style="display:none;"></div>
+
+        <h2>Listado</h2>
+        <button id="btnCargar" class="secondary">Actualizar lista</button>
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>Pedido</th>
+              <th>Tipo</th>
+              <th>Compania</th>
+              <th>Estado</th>
+              <th>Localidad</th>
+              <th>Fecha</th>
+              <th>Direccion</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tabla"></tbody>
+        </table>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/forms.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar();
+
+    const msg = document.getElementById('msg');
+    let editId = null;
+    let estadoActual = null;
+    document.getElementById('fecha_envio').value = hoyISO();
+    document.getElementById('fecha_envio').min = hoyISO();
+
+    function toggleCompania() {
+      const tipo = document.getElementById('tipo_envio').value;
+      document.getElementById('id_compania').disabled = (tipo === 'retiro');
+    }
+
+    function limpiar() {
+      editId = null;
+      estadoActual = null;
+      document.getElementById('formTitle').textContent = 'Nuevo envio';
+      document.getElementById('btnGuardar').textContent = 'Crear envio';
+      document.getElementById('btnCancelar').style.display = 'none';
+      document.getElementById('direccion').value = '';
+      document.getElementById('fecha_envio').value = hoyISO();
+      document.getElementById('fecha_envio').min = hoyISO();
+      document.getElementById('tipo_envio').value = 'despacho';
+      document.getElementById('estado').value = 'preparando';
+      document.getElementById('id_pedido').selectedIndex = 0;
+      document.getElementById('id_compania').selectedIndex = 0;
+      document.getElementById('id_localidad').selectedIndex = 0;
+      toggleCompania();
+    }
+
+    async function initSelects() {
+      await fillSelect('id_pedido', '/pedidos', function (p) {
+        return p.id + ' - ' + String(p.fecha).slice(0, 10) + ' (' + p.estado + ')';
+      });
+      await fillSelect('id_compania', '/companias', function (c) {
+        return c.id + ' - ' + c.nombre;
+      });
+      await fillSelect('id_localidad', '/localidades', labelLocalidad);
+      toggleCompania();
+    }
+
+    async function cargar() {
+      const data = await api('/envios');
+      const tbody = document.getElementById('tabla');
+      tbody.innerHTML = '';
+      data.forEach(function (e) {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + e.id + '</td>' +
+          '<td>' + e.id_pedido + '</td>' +
+          '<td>' + (e.tipo_envio || '-') + '</td>' +
+          '<td>' + (e.id_compania || '-') + '</td>' +
+          '<td>' + e.estado + '</td>' +
+          '<td>' + nombreLocalidad(e) + '</td>' +
+          '<td>' + (e.fecha_envio ? String(e.fecha_envio).slice(0, 10) : '-') + '</td>' +
+          '<td>' + e.direccion + '</td>' +
+          '<td class="acciones">' +
+            '<button data-edit="' + e.id + '">Editar</button>' +
+            '<button class="danger" data-del="' + e.id + '">Eliminar</button>' +
+          '</td>';
+        tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('[data-edit]').forEach(function (btn) {
+        btn.onclick = async function () {
+          try {
+            const item = await api('/envios/' + btn.getAttribute('data-edit'));
+            editId = item.id;
+            estadoActual = item.estado || null;
+            setSelectValue('id_pedido', item.id_pedido);
+            document.getElementById('tipo_envio').value = item.tipo_envio || 'despacho';
+            setSelectValue('id_compania', item.id_compania);
+            document.getElementById('direccion').value = item.direccion || '';
+            setSelectValue('id_localidad', item.id_localidad);
+            document.getElementById('fecha_envio').value = item.fecha_envio ? String(item.fecha_envio).slice(0, 10) : '';
+            document.getElementById('estado').value = item.estado || 'preparando';
+            toggleCompania();
+            document.getElementById('formTitle').textContent = 'Editar envio #' + item.id;
+            document.getElementById('btnGuardar').textContent = 'Guardar';
+            document.getElementById('btnCancelar').style.display = 'inline-block';
+            window.scrollTo(0, 0);
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+
+      tbody.querySelectorAll('[data-del]').forEach(function (btn) {
+        btn.onclick = async function () {
+          if (!confirm('Eliminar envio #' + btn.getAttribute('data-del') + '?')) return;
+          try {
+            await api('/envios/' + btn.getAttribute('data-del'), { method: 'DELETE' });
+            showMsg(msg, 'Envio eliminado', 'ok');
+            if (String(editId) === btn.getAttribute('data-del')) limpiar();
+            await cargar();
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+    }
+
+    document.getElementById('tipo_envio').onchange = toggleCompania;
+    document.getElementById('btnCancelar').onclick = limpiar;
+    document.getElementById('btnCargar').onclick = async function () {
+      try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
+      catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    document.getElementById('btnGuardar').onclick = async function () {
+      try {
+        const tipo = document.getElementById('tipo_envio').value;
+        const estadoNuevo = document.getElementById('estado').value;
+        if (editId && estadoActual) {
+          validarTransicionEnvioFront(estadoActual, estadoNuevo);
+        }
+        const body = {
+          id_pedido: Number(requireSelect('id_pedido', 'pedido')),
+          tipo_envio: tipo,
+          direccion: document.getElementById('direccion').value,
+          id_localidad: optionalLocalidadId(),
+          fecha_envio: requireFechaEnvioNoAnterior('fecha_envio'),
+          estado: estadoNuevo
+        };
+        if (tipo === 'despacho') {
+          if (!document.getElementById('id_compania').value) {
+            throw new Error('Un despacho requiere id_compania');
+          }
+          body.id_compania = Number(document.getElementById('id_compania').value);
+        } else {
+          body.id_compania = null;
+          if (body.estado === 'preparando') body.estado = 'retirado';
+        }
+
+        if (editId) {
+          await api('/envios/' + editId, { method: 'PUT', body: JSON.stringify(body) });
+          showMsg(msg, 'Envio actualizado', 'ok');
+        } else {
+          await api('/envios', { method: 'POST', body: JSON.stringify(body) });
+          showMsg(msg, 'Envio creado', 'ok');
+        }
+        limpiar();
+        await cargar();
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    initSelects().then(cargar).catch(function (e) { showMsg(msg, e.message, 'error'); });
+  </script>
+</body>
+</html>
