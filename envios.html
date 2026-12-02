@@ -11,6 +11,8 @@
     <div class="content">
       <main>
         <h1>Envios</h1>
+        <p><b>Despacho</b>: a domicilio del cliente · <b>Retiro</b>: el cliente busca en una sucursal.</p>
+        <p style="font-size:14px;opacity:.9;">Un pedido tiene <b>un solo envío</b>. Para cambiar despacho ↔ retiro usá <b>Editar</b> en el listado.</p>
 
         <h2 id="formTitle">Nuevo envio</h2>
         <div class="row">
@@ -19,19 +21,28 @@
             <select id="id_pedido"></select>
           </div>
           <div>
+            <label>Cliente</label>
+            <input id="cliente_pedido" readonly placeholder="Se completa al elegir el pedido" />
+          </div>
+          <div>
             <label>Tipo</label>
             <select id="tipo_envio">
               <option value="despacho">despacho</option>
               <option value="retiro">retiro</option>
             </select>
           </div>
-          <div>
-            <label>Compania (solo despacho)</label>
+          <div id="boxCompania">
+            <label>Compañía (despacho)</label>
             <select id="id_compania"></select>
           </div>
+          <div id="boxSucursal" style="display:none;">
+            <label>Sucursal (retiro)</label>
+            <select id="id_sucursal"></select>
+          </div>
         </div>
-        <label>Direccion</label>
+        <label id="labelDireccion">Dirección</label>
         <input id="direccion" />
+        <p id="infoDestino" style="font-size:13px;opacity:.85;margin:4px 0 8px;"></p>
         <div class="row">
           <div>
             <label>Localidad</label>
@@ -64,12 +75,13 @@
             <tr>
               <th>Id</th>
               <th>Pedido</th>
+              <th>Cliente</th>
               <th>Tipo</th>
-              <th>Compania</th>
+              <th>Compañía / Sucursal</th>
               <th>Estado</th>
               <th>Localidad</th>
               <th>Fecha</th>
-              <th>Direccion</th>
+              <th>Dirección</th>
               <th>Acciones</th>
             </tr>
           </thead>
@@ -84,17 +96,66 @@
   <script src="js/forms.js"></script>
   <script>
     requireAuth();
-    renderSidebar();
+    requireModulo('envios');
+    renderSidebar('envios');
 
     const msg = document.getElementById('msg');
     let editId = null;
     let estadoActual = null;
+    let sucursalesCache = [];
     document.getElementById('fecha_envio').value = hoyISO();
     document.getElementById('fecha_envio').min = hoyISO();
 
-    function toggleCompania() {
-      const tipo = document.getElementById('tipo_envio').value;
-      document.getElementById('id_compania').disabled = (tipo === 'retiro');
+    function esRetiro() {
+      return document.getElementById('tipo_envio').value === 'retiro';
+    }
+
+    function toggleTipo() {
+      const retiro = esRetiro();
+      document.getElementById('boxCompania').style.display = retiro ? 'none' : 'block';
+      document.getElementById('boxSucursal').style.display = retiro ? 'block' : 'none';
+      document.getElementById('id_compania').disabled = retiro;
+      document.getElementById('labelDireccion').textContent = retiro
+        ? 'Dirección (sucursal de retiro)'
+        : 'Dirección (del cliente del pedido)';
+      document.getElementById('direccion').readOnly = !!retiro;
+
+      // Limpiar destino pegado del tipo anterior
+      document.getElementById('direccion').value = '';
+      document.getElementById('infoDestino').textContent = 'Cargando destino...';
+      document.getElementById('id_localidad').selectedIndex = 0;
+
+      const estadoEl = document.getElementById('estado');
+      if (retiro && (estadoEl.value === 'entregado' || estadoEl.value === 'en_camino')) {
+        estadoEl.value = 'preparando';
+      }
+      if (!retiro && estadoEl.value === 'retirado') {
+        estadoEl.value = 'preparando';
+      }
+
+      if (retiro) {
+        aplicarSucursalSeleccionada();
+      } else {
+        cargarDatosClienteDelPedido();
+      }
+    }
+
+    function aplicarSucursalSeleccionada() {
+      if (!esRetiro()) return;
+      const id = Number(document.getElementById('id_sucursal').value);
+      const s = sucursalesCache.find(function (x) { return x.id === id; });
+      const info = document.getElementById('infoDestino');
+      if (!s) {
+        document.getElementById('direccion').value = '';
+        info.textContent = 'Elegí una sucursal de retiro.';
+        return;
+      }
+      document.getElementById('direccion').value = s.direccion || '';
+      if (s.id_localidad) setSelectValue('id_localidad', s.id_localidad);
+      info.textContent =
+        'Retiro en: ' + s.nombre + (s.es_principal ? ' (principal)' : '') +
+        (s.horario ? ' · ' + s.horario : '') +
+        (s.telefono ? ' · Tel: ' + s.telefono : '');
     }
 
     function limpiar() {
@@ -104,38 +165,125 @@
       document.getElementById('btnGuardar').textContent = 'Crear envio';
       document.getElementById('btnCancelar').style.display = 'none';
       document.getElementById('direccion').value = '';
+      document.getElementById('infoDestino').textContent = '';
+      mostrarClientePedido('');
       document.getElementById('fecha_envio').value = hoyISO();
       document.getElementById('fecha_envio').min = hoyISO();
       document.getElementById('tipo_envio').value = 'despacho';
       document.getElementById('estado').value = 'preparando';
-      document.getElementById('id_pedido').selectedIndex = 0;
       document.getElementById('id_compania').selectedIndex = 0;
       document.getElementById('id_localidad').selectedIndex = 0;
-      toggleCompania();
+      const selSuc = document.getElementById('id_sucursal');
+      if (selSuc.options.length) {
+        const principal = sucursalesCache.find(function (s) { return s.es_principal; });
+        if (principal) selSuc.value = String(principal.id);
+        else selSuc.selectedIndex = 0;
+      }
+      cargarSelectPedidosLibres();
+      toggleTipo();
+    }
+
+    let pedidosCache = [];
+    let enviosPedidosConEnvio = {};
+
+    function nombreClientePedido(p) {
+      if (!p) return '';
+      if (p.clientes && p.clientes.nombre) return p.clientes.nombre;
+      if (p.pedidos && p.pedidos.clientes && p.pedidos.clientes.nombre) return p.pedidos.clientes.nombre;
+      return p.id_cliente ? ('Cliente #' + p.id_cliente) : '';
+    }
+
+    function labelPedido(p) {
+      const cli = nombreClientePedido(p);
+      return p.id + ' · ' + (cli || 'sin cliente') + ' · ' + String(p.fecha).slice(0, 10) + ' (' + p.estado + ')';
+    }
+
+    function mostrarClientePedido(texto) {
+      document.getElementById('cliente_pedido').value = texto || '';
+    }
+
+    function actualizarClienteDesdeSelect() {
+      const id = document.getElementById('id_pedido').value;
+      const p = pedidosCache.find(function (x) { return String(x.id) === String(id); });
+      mostrarClientePedido(p ? nombreClientePedido(p) : '');
+    }
+
+    function fijarPedidoEnEdicion(idPedido, label, nombreCliente) {
+      const sel = document.getElementById('id_pedido');
+      sel.innerHTML = '';
+      const opt = document.createElement('option');
+      opt.value = idPedido;
+      opt.textContent = label || ('Pedido #' + idPedido);
+      opt.selected = true;
+      sel.appendChild(opt);
+      sel.disabled = true;
+      mostrarClientePedido(nombreCliente || '');
+    }
+
+    async function cargarSelectPedidosLibres(mantenerId) {
+      const sel = document.getElementById('id_pedido');
+      sel.disabled = false;
+      sel.innerHTML = '';
+      const first = document.createElement('option');
+      first.value = '';
+      first.textContent = 'Seleccionar...';
+      first.disabled = true;
+      first.selected = true;
+      sel.appendChild(first);
+      pedidosCache
+        .filter(function (p) {
+          if (['pendiente', 'cancelado'].indexOf(p.estado) >= 0) return false;
+          if (mantenerId && String(p.id) === String(mantenerId)) return true;
+          return !enviosPedidosConEnvio[p.id];
+        })
+        .forEach(function (p) {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = labelPedido(p);
+          sel.appendChild(opt);
+        });
+      actualizarClienteDesdeSelect();
     }
 
     async function initSelects() {
-      await fillSelect('id_pedido', '/pedidos', function (p) {
-        return p.id + ' - ' + String(p.fecha).slice(0, 10) + ' (' + p.estado + ')';
-      });
+      pedidosCache = await api('/pedidos');
       await fillSelect('id_compania', '/companias', function (c) {
         return c.id + ' - ' + c.nombre;
       });
+      sucursalesCache = await api('/sucursales');
+      const selSuc = document.getElementById('id_sucursal');
+      selSuc.innerHTML = '';
+      sucursalesCache.forEach(function (s) {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = s.nombre + (s.es_principal ? ' (principal)' : '') + ' · ' + s.direccion;
+        if (s.es_principal) opt.selected = true;
+        selSuc.appendChild(opt);
+      });
       await fillSelect('id_localidad', '/localidades', labelLocalidad);
-      toggleCompania();
+      toggleTipo();
     }
 
     async function cargar() {
       const data = await api('/envios');
+      enviosPedidosConEnvio = {};
+      data.forEach(function (e) { enviosPedidosConEnvio[e.id_pedido] = e.id; });
+      if (!editId) await cargarSelectPedidosLibres();
+
       const tbody = document.getElementById('tabla');
       tbody.innerHTML = '';
       data.forEach(function (e) {
+        const via = e.tipo_envio === 'retiro'
+          ? (e.sucursales ? e.sucursales.nombre : (e.id_sucursal || '-'))
+          : (e.companias_envios ? e.companias_envios.nombre : (e.id_compania || '-'));
         const tr = document.createElement('tr');
+        const cli = nombreClientePedido(e);
         tr.innerHTML =
           '<td>' + e.id + '</td>' +
           '<td>' + e.id_pedido + '</td>' +
+          '<td>' + (cli || '-') + '</td>' +
           '<td>' + (e.tipo_envio || '-') + '</td>' +
-          '<td>' + (e.id_compania || '-') + '</td>' +
+          '<td>' + via + '</td>' +
           '<td>' + e.estado + '</td>' +
           '<td>' + nombreLocalidad(e) + '</td>' +
           '<td>' + (e.fecha_envio ? String(e.fecha_envio).slice(0, 10) : '-') + '</td>' +
@@ -153,14 +301,19 @@
             const item = await api('/envios/' + btn.getAttribute('data-edit'));
             editId = item.id;
             estadoActual = item.estado || null;
-            setSelectValue('id_pedido', item.id_pedido);
+            fijarPedidoEnEdicion(
+              item.id_pedido,
+              '#' + item.id_pedido + ' (fijo)',
+              nombreClientePedido(item)
+            );
             document.getElementById('tipo_envio').value = item.tipo_envio || 'despacho';
             setSelectValue('id_compania', item.id_compania);
+            setSelectValue('id_sucursal', item.id_sucursal);
             document.getElementById('direccion').value = item.direccion || '';
             setSelectValue('id_localidad', item.id_localidad);
             document.getElementById('fecha_envio').value = item.fecha_envio ? String(item.fecha_envio).slice(0, 10) : '';
             document.getElementById('estado').value = item.estado || 'preparando';
-            toggleCompania();
+            toggleTipo();
             document.getElementById('formTitle').textContent = 'Editar envio #' + item.id;
             document.getElementById('btnGuardar').textContent = 'Guardar';
             document.getElementById('btnCancelar').style.display = 'inline-block';
@@ -182,7 +335,51 @@
       });
     }
 
-    document.getElementById('tipo_envio').onchange = toggleCompania;
+    async function cargarDatosClienteDelPedido() {
+      // Solo para despacho
+      if (esRetiro()) return;
+
+      const id = document.getElementById('id_pedido').value;
+      const info = document.getElementById('infoDestino');
+      if (!id) {
+        document.getElementById('direccion').value = '';
+        info.textContent = 'Elegí un pedido para cargar la dirección del cliente.';
+        return;
+      }
+      const tipoAlPedir = 'despacho';
+      try {
+        const p = await api('/pedidos/' + id);
+        // Si cambió a retiro mientras cargaba, no pisar con datos del cliente
+        if (esRetiro() || document.getElementById('tipo_envio').value !== tipoAlPedir) return;
+        const c = p.clientes || {};
+        document.getElementById('direccion').value = c.direccion || '';
+        if (c.id_localidad) setSelectValue('id_localidad', c.id_localidad);
+        else document.getElementById('id_localidad').selectedIndex = 0;
+        // Solo nombre del cliente (la dirección ya está en el input; no repetir)
+        mostrarClientePedido(c.nombre || ('#' + p.id_cliente));
+        info.textContent = c.direccion
+          ? ''
+          : 'Sin dirección cargada: el cliente debe completar Mis datos.';
+      } catch (e) {
+        if (!esRetiro()) {
+          document.getElementById('direccion').value = '';
+          mostrarClientePedido('');
+          info.textContent = e.message;
+        }
+      }
+    }
+
+    document.getElementById('id_pedido').onchange = function () {
+      actualizarClienteDesdeSelect();
+      if (esRetiro()) aplicarSucursalSeleccionada();
+      else cargarDatosClienteDelPedido();
+    };
+    document.getElementById('tipo_envio').onchange = function () {
+      toggleTipo();
+    };
+    document.getElementById('id_sucursal').onchange = function () {
+      if (esRetiro()) aplicarSucursalSeleccionada();
+    };
     document.getElementById('btnCancelar').onclick = limpiar;
     document.getElementById('btnCargar').onclick = async function () {
       try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
@@ -196,8 +393,10 @@
         if (editId && estadoActual) {
           validarTransicionEnvioFront(estadoActual, estadoNuevo);
         }
+        const idPedido = Number(document.getElementById('id_pedido').value);
+        if (!idPedido) throw new Error('Elegí un pedido');
         const body = {
-          id_pedido: Number(requireSelect('id_pedido', 'pedido')),
+          id_pedido: idPedido,
           tipo_envio: tipo,
           direccion: document.getElementById('direccion').value,
           id_localidad: optionalLocalidadId(),
@@ -206,12 +405,13 @@
         };
         if (tipo === 'despacho') {
           if (!document.getElementById('id_compania').value) {
-            throw new Error('Un despacho requiere id_compania');
+            throw new Error('Un despacho requiere compañía');
           }
           body.id_compania = Number(document.getElementById('id_compania').value);
+          body.id_sucursal = null;
         } else {
           body.id_compania = null;
-          if (body.estado === 'preparando') body.estado = 'retirado';
+          body.id_sucursal = Number(requireSelect('id_sucursal', 'sucursal'));
         }
 
         if (editId) {

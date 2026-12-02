@@ -167,3 +167,69 @@ button.danger {
   background: #a33;
   border-color: #722;
 }
+
+/* Permisos de módulos (grilla simple) */
+.perm-box {
+  margin-top: 8px;
+  border: 1px solid #ccc;
+  background: #fafafa;
+  padding: 10px 12px;
+}
+
+.perm-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.perm-presets button {
+  margin-top: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  background: #fff;
+  color: #333;
+  border: 1px solid #999;
+}
+
+.perm-presets button:hover {
+  background: #eee;
+}
+
+.perm-group {
+  margin-bottom: 10px;
+}
+
+.perm-group:last-child {
+  margin-bottom: 0;
+}
+
+.perm-group h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: bold;
+  color: #555;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.perm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 4px 12px;
+}
+
+.perm-grid label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: normal;
+  cursor: pointer;
+}
+
+.perm-grid input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}

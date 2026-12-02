@@ -40,7 +40,8 @@
   <script src="js/forms.js"></script>
   <script>
     requireAuth();
-    renderSidebar();
+    requireModulo('paises');
+    renderSidebar('paises');
 
     const msg = document.getElementById('msg');
     let editId = null;

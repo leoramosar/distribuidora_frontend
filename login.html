@@ -46,7 +46,8 @@
           body: JSON.stringify({ email, password })
         });
         setToken(data.token);
-        showMsg(msg, 'Login ok, entrando...', 'ok');
+        setUsuario(data.usuario);
+        showMsg(msg, data.mensaje || 'Login ok', 'ok');
         window.location.href = 'home.html';
       } catch (e) {
         showMsg(msg, e.message, 'error');

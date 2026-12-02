@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Sucursales - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Sucursales</h1>
+        <p>Depósitos / locales donde el cliente puede <b>retirar</b>. Una debe ser <b>principal</b> (default).</p>
+
+        <h2 id="formTitle">Nueva sucursal</h2>
+        <label>Nombre</label>
+        <input id="nombre" placeholder="ej: Depósito Central" />
+        <label>Dirección</label>
+        <input id="direccion" />
+        <div class="row">
+          <div>
+            <label>Localidad</label>
+            <select id="id_localidad"></select>
+          </div>
+          <div>
+            <label>Teléfono</label>
+            <input id="telefono" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Email</label>
+            <input id="email" />
+          </div>
+          <div>
+            <label>Horario</label>
+            <input id="horario" placeholder="Lun–Vie 9 a 18" />
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:10px;">
+          <input type="checkbox" id="es_principal" style="width:auto;margin:0;" />
+          Sucursal principal (default para retiros)
+        </label>
+        <button id="btnGuardar">Crear</button>
+        <button id="btnCancelar" class="secondary" style="display:none;">Cancelar</button>
+        <div id="msg" class="msg" style="display:none;"></div>
+
+        <h2>Listado</h2>
+        <button id="btnCargar" class="secondary">Actualizar lista</button>
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>Nombre</th>
+              <th>Dirección</th>
+              <th>Localidad</th>
+              <th>Teléfono</th>
+              <th>Horario</th>
+              <th>Principal</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tabla"></tbody>
+        </table>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/forms.js"></script>
+  <script>
+    requireAuth();
+    requireModulo('sucursales');
+    renderSidebar('sucursales');
+
+    const msg = document.getElementById('msg');
+    let editId = null;
+
+    function limpiar() {
+      editId = null;
+      document.getElementById('formTitle').textContent = 'Nueva sucursal';
+      document.getElementById('btnGuardar').textContent = 'Crear';
+      document.getElementById('btnCancelar').style.display = 'none';
+      document.getElementById('nombre').value = '';
+      document.getElementById('direccion').value = '';
+      document.getElementById('telefono').value = '';
+      document.getElementById('email').value = '';
+      document.getElementById('horario').value = '';
+      document.getElementById('es_principal').checked = false;
+      document.getElementById('id_localidad').selectedIndex = 0;
+    }
+
+    async function initSelects() {
+      await fillSelect('id_localidad', '/localidades', labelLocalidad);
+    }
+
+    async function cargar() {
+      const data = await api('/sucursales');
+      const tbody = document.getElementById('tabla');
+      tbody.innerHTML = '';
+      data.forEach(function (s) {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + s.id + '</td>' +
+          '<td>' + s.nombre + '</td>' +
+          '<td>' + s.direccion + '</td>' +
+          '<td>' + nombreLocalidad(s) + '</td>' +
+          '<td>' + (s.telefono || '-') + '</td>' +
+          '<td>' + (s.horario || '-') + '</td>' +
+          '<td>' + (s.es_principal ? 'sí' : '-') + '</td>' +
+          '<td class="acciones">' +
+            '<button data-edit="' + s.id + '">Editar</button>' +
+            '<button class="danger" data-del="' + s.id + '">Eliminar</button>' +
+          '</td>';
+        tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('[data-edit]').forEach(function (btn) {
+        btn.onclick = async function () {
+          try {
+            const item = await api('/sucursales/' + btn.getAttribute('data-edit'));
+            editId = item.id;
+            document.getElementById('nombre').value = item.nombre || '';
+            document.getElementById('direccion').value = item.direccion || '';
+            document.getElementById('telefono').value = item.telefono || '';
+            document.getElementById('email').value = item.email || '';
+            document.getElementById('horario').value = item.horario || '';
+            document.getElementById('es_principal').checked = !!item.es_principal;
+            setSelectValue('id_localidad', item.id_localidad);
+            document.getElementById('formTitle').textContent = 'Editar sucursal #' + item.id;
+            document.getElementById('btnGuardar').textContent = 'Guardar';
+            document.getElementById('btnCancelar').style.display = 'inline-block';
+            window.scrollTo(0, 0);
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+
+      tbody.querySelectorAll('[data-del]').forEach(function (btn) {
+        btn.onclick = async function () {
+          if (!confirm('Eliminar sucursal #' + btn.getAttribute('data-del') + '?')) return;
+          try {
+            await api('/sucursales/' + btn.getAttribute('data-del'), { method: 'DELETE' });
+            showMsg(msg, 'Sucursal eliminada', 'ok');
+            if (String(editId) === btn.getAttribute('data-del')) limpiar();
+            await cargar();
+          } catch (e) { showMsg(msg, e.message, 'error'); }
+        };
+      });
+    }
+
+    document.getElementById('btnCancelar').onclick = limpiar;
+    document.getElementById('btnCargar').onclick = async function () {
+      try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
+      catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    document.getElementById('btnGuardar').onclick = async function () {
+      try {
+        const body = {
+          nombre: document.getElementById('nombre').value.trim(),
+          direccion: document.getElementById('direccion').value.trim(),
+          telefono: document.getElementById('telefono').value.trim(),
+          email: document.getElementById('email').value.trim(),
+          horario: document.getElementById('horario').value.trim(),
+          id_localidad: Number(requireSelect('id_localidad', 'localidad')),
+          es_principal: document.getElementById('es_principal').checked
+        };
+        if (!body.nombre || !body.direccion) throw new Error('Completá nombre y dirección');
+        if (editId) {
+          await api('/sucursales/' + editId, { method: 'PUT', body: JSON.stringify(body) });
+          showMsg(msg, 'Sucursal actualizada', 'ok');
+        } else {
+          await api('/sucursales', { method: 'POST', body: JSON.stringify(body) });
+          showMsg(msg, 'Sucursal creada', 'ok');
+        }
+        limpiar();
+        await cargar();
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    initSelects().then(cargar).catch(function (e) { showMsg(msg, e.message, 'error'); });
+  </script>
+</body>
+</html>

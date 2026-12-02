@@ -11,20 +11,9 @@
     <div class="content">
       <main>
         <h1>Panel</h1>
-        <p>Proyecto TP - front simple en HTML y JS.</p>
-        <p><b>Usuarios</b> = cuentas para entrar al sistema.<br>
-           <b>Empleados</b> = personal de la distribuidora (vendedores, etc).</p>
-        <ul>
-          <li><a href="usuarios.html">Usuarios</a></li>
-          <li><a href="categorias.html">Categorias</a></li>
-          <li><a href="productos.html">Productos</a></li>
-          <li><a href="clientes.html">Clientes</a></li>
-          <li><a href="empleados.html">Empleados</a></li>
-          <li><a href="proveedores.html">Proveedores</a></li>
-          <li><a href="companias.html">Companias</a></li>
-          <li><a href="pedidos.html">Pedidos</a></li>
-          <li><a href="envios.html">Envios</a></li>
-        </ul>
+        <p id="saludo"></p>
+        <div id="aviso" class="msg" style="display:none;"></div>
+        <div id="infoExtra"></div>
       </main>
     </div>
   </div>
@@ -34,6 +23,56 @@
   <script>
     requireAuth();
     renderSidebar('home');
+
+    (async function () {
+      try {
+        const me = await api('/usuarios/me');
+        setUsuario(me);
+        renderSidebar('home');
+
+        const aviso = document.getElementById('aviso');
+        const info = document.getElementById('infoExtra');
+        const saludo = document.getElementById('saludo');
+
+        if (me.rol === 'GUEST' || me.account_status === 'pending') {
+          saludo.textContent = 'Hola ' + me.nombre;
+          showMsg(
+            aviso,
+            'Tu cuenta está en proceso por el administrador. Pronto tendrás novedades.',
+            'ok'
+          );
+          info.innerHTML = '';
+        } else if (me.rol === 'CUSTOMER') {
+          saludo.textContent = 'Hola ' + me.nombre;
+          showMsg(aviso, 'Cuenta aprobada. Podés ver el catálogo y armar tus pedidos.', 'ok');
+          info.innerHTML =
+            '<p><a href="perfil-cliente.html">Completar mis datos de entrega</a> · ' +
+            '<a href="crear-pedido.html">Crear pedido</a> · <a href="pedidos.html">Ver pedidos</a></p>';
+        } else if (me.rol === 'EMPLOYEE') {
+          saludo.textContent = 'Hola ' + me.nombre;
+          if (!me.alta_rrhh) {
+            showMsg(
+              aviso,
+              'Tu cuenta de empleado está activa, pero el administrador aún no te asignó módulos/permisos. Completá tu perfil y esperá la alta RRHH.',
+              'ok'
+            );
+          } else {
+            const mods = (me.permisos || []).join(', ') || 'ninguno';
+            showMsg(aviso, 'Módulos asignados: ' + mods, 'ok');
+          }
+          info.innerHTML = '<p><a href="mi-perfil.html">Completar / ver mi perfil</a></p>';
+        } else if (me.rol === 'ADMIN') {
+          saludo.textContent = 'Hola ' + me.nombre;
+          showMsg(aviso, 'Acceso administrador.', 'ok');
+          info.innerHTML = '';
+        } else {
+          saludo.textContent = 'Hola ' + me.nombre;
+          info.innerHTML = '';
+        }
+      } catch (e) {
+        showMsg(document.getElementById('aviso'), e.message, 'error');
+      }
+    })();
   </script>
 </body>
 </html>

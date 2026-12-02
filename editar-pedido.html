@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Editar pedido - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <p style="margin-top:0;"><a href="pedidos.html">← Volver a pedidos</a></p>
+        <h1 id="titulo">Editar pedido</h1>
+        <div id="msg" class="msg" style="display:none;"></div>
+
+        <section>
+          <h2>Datos del pedido</h2>
+          <div class="row">
+            <div>
+              <label>Fecha</label>
+              <input id="fecha" type="date" />
+            </div>
+            <div>
+              <label>Cliente</label>
+              <select id="id_cliente"></select>
+            </div>
+            <div>
+              <label>Empleado</label>
+              <select id="id_empleado"></select>
+            </div>
+            <div>
+              <label>Estado</label>
+              <select id="estado">
+                <option value="pendiente">pendiente</option>
+                <option value="confirmado">confirmado</option>
+                <option value="facturado">facturado</option>
+                <option value="cancelado">cancelado</option>
+              </select>
+            </div>
+          </div>
+          <button id="btnGuardar">Guardar datos</button>
+        </section>
+
+        <section style="margin-top:28px;">
+          <h2 id="tituloDetalle">Productos del pedido</h2>
+          <p id="resumen" style="font-size:14px;opacity:.85;"></p>
+          <table>
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Cantidad</th>
+                <th>P. unitario</th>
+                <th>Subtotal línea</th>
+              </tr>
+            </thead>
+            <tbody id="tablaDetalle">
+              <tr><td colspan="4">Cargando...</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="boxAgregar" style="margin-top:28px;">
+          <h2>Agregar producto</h2>
+          <p style="font-size:14px;opacity:.85;">Sumá otro ítem a este pedido. Podés repetir varias veces.</p>
+          <div class="row">
+            <div>
+              <label>Producto</label>
+              <select id="det_producto"></select>
+            </div>
+            <div>
+              <label>Cantidad</label>
+              <input id="det_cantidad" type="number" min="1" step="1" value="1" />
+            </div>
+            <div>
+              <label>Precio unitario</label>
+              <input id="det_precio" type="number" min="0" step="0.01" />
+            </div>
+          </div>
+          <label>Numero serie (si el producto lo pide)</label>
+          <input id="det_serie" />
+          <button id="btnDetalle">Agregar producto</button>
+        </section>
+
+        <p id="avisoBloqueo" style="display:none;margin-top:16px;color:#a33;"></p>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/forms.js"></script>
+  <script>
+    requireAuth();
+    requireModulo('pedidos');
+    renderSidebar('pedidos');
+
+    const yo = getUsuario();
+    if (yo.rol === 'CUSTOMER') {
+      window.location.href = 'pedidos.html';
+    }
+
+    const msg = document.getElementById('msg');
+    const params = new URLSearchParams(window.location.search);
+    const pedidoId = Number(params.get('id') || '');
+    if (!pedidoId) {
+      window.location.href = 'pedidos.html';
+    }
+
+    let estadoActual = null;
+    let productosCache = [];
+    let pedidoBloqueado = false;
+
+    function money(v) {
+      return v != null && v !== '' ? ('$' + Number(v).toFixed(2)) : '-';
+    }
+
+    function pintarDetalle(pedido) {
+      document.getElementById('titulo').textContent = 'Editar pedido #' + pedido.id;
+      document.getElementById('tituloDetalle').textContent =
+        'Productos del pedido #' + pedido.id;
+      document.getElementById('resumen').textContent =
+        'Subtotal: ' + money(pedido.subtotal) +
+        ' · IVA 21%: ' + money(pedido.iva) +
+        ' · Total: ' + money(pedido.total);
+
+      const tbody = document.getElementById('tablaDetalle');
+      const dets = pedido.detalle_pedido || [];
+      if (!dets.length) {
+        tbody.innerHTML = '<tr><td colspan="4">Todavía no hay productos. Agregá el primero abajo.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = '';
+      dets.forEach(function (d) {
+        const nom = d.productos ? d.productos.nombre : ('#' + d.id_producto);
+        const pu = Number(d.precio_unitario);
+        const linea = Number(d.cantidad) * pu;
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + nom + '</td>' +
+          '<td>' + d.cantidad + '</td>' +
+          '<td>' + money(pu) + '</td>' +
+          '<td>' + money(linea) + '</td>';
+        tbody.appendChild(tr);
+      });
+    }
+
+    function aplicarBloqueo(estado) {
+      pedidoBloqueado = estado === 'facturado' || estado === 'cancelado';
+      const box = document.getElementById('boxAgregar');
+      const aviso = document.getElementById('avisoBloqueo');
+      if (pedidoBloqueado) {
+        box.style.display = 'none';
+        aviso.style.display = 'block';
+        aviso.textContent = 'Este pedido está ' + estado + ': no se pueden agregar productos.';
+      } else {
+        box.style.display = 'block';
+        aviso.style.display = 'none';
+      }
+    }
+
+    function fijarClienteDelPedido(pedido) {
+      const sel = document.getElementById('id_cliente');
+      sel.innerHTML = '';
+      const opt = document.createElement('option');
+      opt.value = pedido.id_cliente;
+      const nombre = pedido.clientes && pedido.clientes.nombre
+        ? pedido.clientes.nombre
+        : ('Cliente #' + pedido.id_cliente);
+      opt.textContent = pedido.id_cliente + ' - ' + nombre;
+      opt.selected = true;
+      sel.appendChild(opt);
+      sel.disabled = true;
+    }
+
+    async function cargarPedido() {
+      const pedido = await api('/pedidos/' + pedidoId);
+      estadoActual = pedido.estado || null;
+      document.getElementById('fecha').value = pedido.fecha ? String(pedido.fecha).slice(0, 10) : '';
+      fijarClienteDelPedido(pedido);
+      setSelectValue('id_empleado', pedido.id_empleado);
+      document.getElementById('estado').value = pedido.estado || 'pendiente';
+      pintarDetalle(pedido);
+      aplicarBloqueo(pedido.estado);
+      return pedido;
+    }
+
+    async function initSelects() {
+      const selEmp = document.getElementById('id_empleado');
+      if (yo.rol === 'EMPLOYEE' && yo.id_empleado) {
+        selEmp.innerHTML = '';
+        const opt = document.createElement('option');
+        opt.value = yo.id_empleado;
+        opt.textContent = '#' + yo.id_empleado + ' · ' + (yo.nombre || '') + ' ' + (yo.apellido || '') + ' (yo)';
+        opt.selected = true;
+        selEmp.appendChild(opt);
+        selEmp.disabled = true;
+      } else {
+        selEmp.disabled = false;
+        await fillSelect('id_empleado', '/empleados', function (e) {
+          return e.id + ' - ' + e.nombre + ' ' + e.apellido;
+        });
+      }
+
+      productosCache = await api('/productos');
+      const prodSelect = document.getElementById('det_producto');
+      prodSelect.innerHTML = '';
+      const firstProd = document.createElement('option');
+      firstProd.value = '';
+      firstProd.textContent = 'Seleccionar...';
+      firstProd.disabled = true;
+      firstProd.selected = true;
+      prodSelect.appendChild(firstProd);
+      productosCache.filter(function (p) { return p.activo !== false; }).forEach(function (p) {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.id + ' - ' + p.nombre + ' ($' + p.precio + ')';
+        prodSelect.appendChild(opt);
+      });
+    }
+
+    document.getElementById('det_producto').onchange = function () {
+      const id = Number(this.value);
+      const prod = productosCache.find(function (p) { return p.id === id; });
+      if (prod) document.getElementById('det_precio').value = prod.precio;
+    };
+
+    document.getElementById('btnGuardar').onclick = async function () {
+      try {
+        const estadoNuevo = document.getElementById('estado').value;
+        if (estadoActual) validarTransicionPedidoFront(estadoActual, estadoNuevo);
+        const body = {
+          fecha: requireDate('fecha', 'fecha inválida'),
+          id_cliente: Number(document.getElementById('id_cliente').value),
+          id_empleado: Number(requireSelect('id_empleado', 'empleado')),
+          estado: estadoNuevo
+        };
+        if (!body.id_cliente) throw new Error('Cliente del pedido no disponible');
+        await api('/pedidos/' + pedidoId, { method: 'PUT', body: JSON.stringify(body) });
+        showMsg(msg, 'Pedido #' + pedidoId + ' actualizado', 'ok');
+        await cargarPedido();
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    document.getElementById('btnDetalle').onclick = async function () {
+      try {
+        if (pedidoBloqueado) throw new Error('No se pueden agregar productos a este pedido');
+        const idProducto = Number(requireSelect('det_producto', 'producto'));
+        const body = {
+          id_producto: idProducto,
+          cantidad: requireIntMin('det_cantidad', 1, 'La cantidad debe ser mayor a 0'),
+          precio_unitario: requireFloatMin('det_precio', 0, 'precio_unitario debe ser >= 0')
+        };
+        const prod = productosCache.find(function (p) { return p.id === idProducto; });
+        const serie = String(document.getElementById('det_serie').value || '').trim();
+        if (prod && prod.tiene_serie && !serie) {
+          throw new Error('Este producto requiere numero_serie');
+        }
+        if (serie) body.numero_serie = serie;
+        await api('/pedidos/' + pedidoId + '/detalle', { method: 'POST', body: JSON.stringify(body) });
+        showMsg(msg, 'Producto agregado al pedido #' + pedidoId, 'ok');
+        document.getElementById('det_producto').selectedIndex = 0;
+        document.getElementById('det_cantidad').value = '1';
+        document.getElementById('det_precio').value = '';
+        document.getElementById('det_serie').value = '';
+        await cargarPedido();
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    initSelects()
+      .then(cargarPedido)
+      .catch(function (e) { showMsg(msg, e.message, 'error'); });
+  </script>
+</body>
+</html>

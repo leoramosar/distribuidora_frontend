@@ -11,13 +11,16 @@
     <div class="content">
       <main>
         <h1>Clientes</h1>
+        <p style="font-size:14px;opacity:.9;">
+          Si es <b>persona</b>, el nombre sale del usuario. Si es <b>empresa</b>, completá razón social.
+        </p>
 
         <h2 id="formTitle">Nuevo cliente</h2>
-        <label>Nombre</label>
-        <input id="nombre" />
+        <label>Razón social (solo empresa, opcional)</label>
+        <input id="razon_social" placeholder="Ej: Coto Digital S.A." />
         <label>CUIT</label>
         <input id="cuit" />
-        <label>Email</label>
+        <label>Email comercial</label>
         <input id="email" />
         <label>Telefono</label>
         <input id="telefono" />
@@ -35,7 +38,9 @@
           <thead>
             <tr>
               <th>Id</th>
-              <th>Nombre</th>
+              <th>Display</th>
+              <th>Razón social</th>
+              <th>Contacto</th>
               <th>CUIT</th>
               <th>Email</th>
               <th>Telefono</th>
@@ -54,7 +59,8 @@
   <script src="js/forms.js"></script>
   <script>
     requireAuth();
-    renderSidebar();
+    requireModulo('clientes');
+    renderSidebar('clientes');
 
     const msg = document.getElementById('msg');
     let editId = null;
@@ -64,26 +70,12 @@
       document.getElementById('formTitle').textContent = 'Nuevo cliente';
       document.getElementById('btnGuardar').textContent = 'Crear';
       document.getElementById('btnCancelar').style.display = 'none';
-      ['nombre', 'cuit', 'email', 'telefono', 'direccion'].forEach(function (id) {
-        document.getElementById(id).value = '';
-      });
+      document.getElementById('razon_social').value = '';
+      document.getElementById('cuit').value = '';
+      document.getElementById('email').value = '';
+      document.getElementById('telefono').value = '';
+      document.getElementById('direccion').value = '';
       document.getElementById('id_localidad').selectedIndex = 0;
-    }
-
-    function getBody() {
-      const nombre = requireText('nombre', 'nombre es obligatorio');
-      const cuit = String(document.getElementById('cuit').value || '').trim();
-      const email = String(document.getElementById('email').value || '').trim();
-      if (cuit && !esCuitValidoFront(cuit)) throw new Error('cuit inválido');
-      if (email && !esEmailValidoFront(email)) throw new Error('email inválido');
-      return {
-        nombre: nombre,
-        cuit: cuit || null,
-        email: email || null,
-        telefono: document.getElementById('telefono').value,
-        direccion: document.getElementById('direccion').value,
-        id_localidad: optionalLocalidadId()
-      };
     }
 
     async function initSelects() {
@@ -98,9 +90,11 @@
         const tr = document.createElement('tr');
         tr.innerHTML =
           '<td>' + c.id + '</td>' +
-          '<td>' + c.nombre + '</td>' +
+          '<td><b>' + (c.nombre || '-') + '</b></td>' +
+          '<td>' + (c.razon_social || '— persona —') + '</td>' +
+          '<td>' + (c.contacto_nombre || '-') + '</td>' +
           '<td>' + (c.cuit || '-') + '</td>' +
-          '<td>' + (c.email || '-') + '</td>' +
+          '<td>' + (c.email || c.contacto_email || '-') + '</td>' +
           '<td>' + (c.telefono || '-') + '</td>' +
           '<td>' + nombreLocalidad(c) + '</td>' +
           '<td class="acciones">' +
@@ -115,7 +109,7 @@
           try {
             const item = await api('/clientes/' + btn.getAttribute('data-edit'));
             editId = item.id;
-            document.getElementById('nombre').value = item.nombre || '';
+            document.getElementById('razon_social').value = item.razon_social || '';
             document.getElementById('cuit').value = item.cuit || '';
             document.getElementById('email').value = item.email || '';
             document.getElementById('telefono').value = item.telefono || '';
@@ -147,9 +141,19 @@
       try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
       catch (e) { showMsg(msg, e.message, 'error'); }
     };
+
     document.getElementById('btnGuardar').onclick = async function () {
       try {
-        const body = getBody();
+        const body = {
+          razon_social: document.getElementById('razon_social').value.trim() || null,
+          cuit: document.getElementById('cuit').value.trim() || null,
+          email: document.getElementById('email').value.trim() || null,
+          telefono: document.getElementById('telefono').value.trim() || null,
+          direccion: document.getElementById('direccion').value.trim() || null,
+          id_localidad: document.getElementById('id_localidad').value
+            ? Number(document.getElementById('id_localidad').value)
+            : null
+        };
         if (editId) {
           await api('/clientes/' + editId, { method: 'PUT', body: JSON.stringify(body) });
           showMsg(msg, 'Cliente actualizado', 'ok');

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Crear pedido - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Crear pedido</h1>
+        <p id="intro">Elegí productos y cantidades.</p>
+        <div id="msg" class="msg" style="display:none;"></div>
+
+        <div id="boxStaff" style="display:none;">
+          <div class="row">
+            <div>
+              <label>Cliente</label>
+              <select id="id_cliente"></select>
+            </div>
+            <div>
+              <label>Empleado</label>
+              <select id="id_empleado"></select>
+            </div>
+            <div>
+              <label>Fecha</label>
+              <input id="fecha" type="date" />
+            </div>
+          </div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Precio</th>
+              <th>Stock</th>
+              <th>Cantidad</th>
+            </tr>
+          </thead>
+          <tbody id="tablaCatalogo"></tbody>
+        </table>
+        <p id="totalCliente" style="margin-top:10px;"></p>
+        <button id="btnEnviarPedido">Crear pedido</button>
+        <p style="margin-top:12px;"><a id="linkVolver" href="pedidos.html">Ver pedidos</a></p>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/forms.js"></script>
+  <script>
+    requireAuth();
+    requireModulo('pedidos');
+    renderSidebar('crear-pedido');
+
+    const msg = document.getElementById('msg');
+    const yo = getUsuario();
+    const esCliente = yo.rol === 'CUSTOMER';
+    const esStaff = yo.rol === 'ADMIN' || yo.rol === 'EMPLOYEE';
+
+    if (!esCliente && !esStaff) {
+      window.location.href = 'home.html';
+    }
+
+    let productosCache = [];
+
+    if (esCliente) {
+      document.getElementById('intro').innerHTML =
+        'Elegí productos y cantidades. Se envía como <b>pendiente</b> a la distribuidora.';
+      document.getElementById('linkVolver').textContent = 'Ver mis pedidos';
+    } else {
+      document.getElementById('intro').textContent =
+        'Armá el pedido con productos. Después podés sumar más ítems desde Editar.';
+      document.getElementById('boxStaff').style.display = 'block';
+      document.getElementById('fecha').value = new Date().toISOString().slice(0, 10);
+    }
+
+    function renderCatalogo() {
+      const tbody = document.getElementById('tablaCatalogo');
+      tbody.innerHTML = '';
+      productosCache.filter(function (p) { return p.activo !== false && p.stock > 0; }).forEach(function (p) {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + p.nombre + '</td>' +
+          '<td>$' + p.precio + '</td>' +
+          '<td>' + p.stock + '</td>' +
+          '<td><input type="number" min="0" step="1" value="0" data-prod="' + p.id + '" data-precio="' + p.precio + '" class="qty-cli" style="width:80px;" /></td>';
+        tbody.appendChild(tr);
+      });
+      tbody.querySelectorAll('.qty-cli').forEach(function (inp) {
+        inp.oninput = actualizarTotal;
+      });
+      actualizarTotal();
+    }
+
+    function itemsSeleccionados() {
+      const items = [];
+      document.querySelectorAll('.qty-cli').forEach(function (inp) {
+        const qty = Number(inp.value);
+        if (qty >= 1) {
+          items.push({ id_producto: Number(inp.getAttribute('data-prod')), cantidad: qty });
+        }
+      });
+      return items;
+    }
+
+    function actualizarTotal() {
+      let sub = 0;
+      document.querySelectorAll('.qty-cli').forEach(function (inp) {
+        const qty = Number(inp.value) || 0;
+        const precio = Number(inp.getAttribute('data-precio')) || 0;
+        sub += qty * precio;
+      });
+      if (sub <= 0) {
+        document.getElementById('totalCliente').textContent = 'Sin productos seleccionados.';
+        return;
+      }
+      const iva = Math.round(sub * 0.21 * 100) / 100;
+      const total = Math.round((sub + iva) * 100) / 100;
+      document.getElementById('totalCliente').textContent =
+        'Estimado · Subtotal $' + sub.toFixed(2) + ' + IVA $' + iva.toFixed(2) + ' = Total $' + total.toFixed(2);
+    }
+
+    async function initStaffSelects() {
+      await fillSelect('id_cliente', '/clientes', function (c) { return c.id + ' - ' + c.nombre; });
+      const selEmp = document.getElementById('id_empleado');
+      if (yo.rol === 'EMPLOYEE' && yo.id_empleado) {
+        selEmp.innerHTML = '';
+        const opt = document.createElement('option');
+        opt.value = yo.id_empleado;
+        opt.textContent = '#' + yo.id_empleado + ' · ' + (yo.nombre || '') + ' ' + (yo.apellido || '') + ' (yo)';
+        opt.selected = true;
+        selEmp.appendChild(opt);
+        selEmp.disabled = true;
+      } else {
+        await fillSelect('id_empleado', '/empleados', function (e) {
+          return e.id + ' - ' + e.nombre + ' ' + e.apellido;
+        });
+      }
+    }
+
+    document.getElementById('btnEnviarPedido').onclick = async function () {
+      try {
+        const items = itemsSeleccionados();
+        if (!items.length) throw new Error('Elegí al menos un producto con cantidad');
+
+        const body = { items: items };
+        if (esStaff) {
+          body.id_cliente = Number(requireSelect('id_cliente', 'cliente'));
+          body.id_empleado = Number(requireSelect('id_empleado', 'empleado'));
+          body.fecha = requireDate('fecha', 'fecha inválida');
+          body.estado = 'pendiente';
+        }
+
+        const creado = await api('/pedidos', {
+          method: 'POST',
+          body: JSON.stringify(body)
+        });
+        showMsg(msg, 'Pedido #' + creado.id + ' creado', 'ok');
+        if (esStaff) {
+          window.location.href = 'editar-pedido.html?id=' + creado.id;
+        } else {
+          window.location.href = 'pedidos.html';
+        }
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    (async function () {
+      try {
+        if (esStaff) await initStaffSelects();
+        productosCache = await api('/productos');
+        renderCatalogo();
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    })();
+  </script>
+</body>
+</html>

@@ -49,7 +49,8 @@
   <script src="js/forms.js"></script>
   <script>
     requireAuth();
-    renderSidebar();
+    requireModulo('companias');
+    renderSidebar('companias');
 
     const msg = document.getElementById('msg');
     let editId = null;

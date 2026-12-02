@@ -10,184 +10,176 @@
     <aside class="sidebar" id="sidebar"></aside>
     <div class="content">
       <main>
-        <h1>Pedidos</h1>
-
-        <h2 id="formTitle">Nuevo pedido</h2>
-        <div class="row">
-          <div>
-            <label>Fecha</label>
-            <input id="fecha" type="date" />
-          </div>
-          <div>
-            <label>Cliente</label>
-            <select id="id_cliente"></select>
-          </div>
-          <div>
-            <label>Empleado</label>
-            <select id="id_empleado"></select>
-          </div>
-          <div>
-            <label>Estado</label>
-            <select id="estado">
-              <option value="pendiente">pendiente</option>
-              <option value="confirmado">confirmado</option>
-              <option value="facturado">facturado</option>
-              <option value="cancelado">cancelado</option>
-            </select>
-          </div>
-        </div>
-        <button id="btnGuardar">Crear pedido</button>
-        <button id="btnCancelar" class="secondary" style="display:none;">Cancelar</button>
-
-        <h2>Agregar detalle</h2>
-        <div class="row">
-          <div>
-            <label>Pedido</label>
-            <select id="det_pedido"></select>
-          </div>
-          <div>
-            <label>Producto</label>
-            <select id="det_producto"></select>
-          </div>
-          <div>
-            <label>Cantidad</label>
-            <input id="det_cantidad" type="number" min="1" step="1" value="1" />
-          </div>
-          <div>
-            <label>Precio unitario</label>
-            <input id="det_precio" type="number" min="0" step="0.01" />
-          </div>
-        </div>
-        <label>Numero serie (si el producto lo pide)</label>
-        <input id="det_serie" />
-        <button id="btnDetalle">Agregar detalle</button>
-
+        <h1 id="tituloPagina">Pedidos</h1>
         <div id="msg" class="msg" style="display:none;"></div>
 
-        <h2>Listado</h2>
-        <button id="btnCargar" class="secondary">Actualizar lista</button>
-        <table>
-          <thead>
-            <tr>
-              <th>Id</th>
-              <th>Fecha</th>
-              <th>Cliente</th>
-              <th>Empleado</th>
-              <th>Estado</th>
-              <th>Factura</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="tabla"></tbody>
-        </table>
+        <!-- ===== Vista CLIENTE ===== -->
+        <div id="vistaCliente" style="display:none;">
+          <p>Listado de tus pedidos. El estado del envío se ve abajo en <b>Mis envíos</b>.</p>
+          <p><a href="crear-pedido.html">Crear un pedido nuevo</a></p>
+          <button id="btnCargarCliente" class="secondary">Actualizar</button>
+
+          <h2>Mis pedidos</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Id</th>
+                <th>Fecha</th>
+                <th>Estado pedido</th>
+                <th>Detalle</th>
+                <th>Subtotal</th>
+                <th>IVA 21%</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody id="tablaCliente"></tbody>
+          </table>
+
+          <h2>Mis envíos</h2>
+          <p style="font-size:14px;opacity:.85;">Solo pedidos que ya tienen envío cargado por la distribuidora.</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Envío</th>
+                <th>Pedido</th>
+                <th>Estado</th>
+                <th>Tipo</th>
+                <th>Fecha</th>
+                <th>Dirección</th>
+              </tr>
+            </thead>
+            <tbody id="tablaEnviosCliente"></tbody>
+          </table>
+        </div>
+
+        <!-- ===== Vista STAFF: solo listado ===== -->
+        <div id="vistaStaff" style="display:none;">
+          <p>
+            <a href="crear-pedido.html"><b>Crear pedido</b></a>
+            · Abrí <b>Editar</b> para cambiar datos o sumar productos al pedido.
+          </p>
+          <button id="btnCargar" class="secondary">Actualizar lista</button>
+          <table>
+            <thead>
+              <tr>
+                <th>Id</th>
+                <th>Fecha</th>
+                <th>Cliente</th>
+                <th>Empleado</th>
+                <th>Estado</th>
+                <th>Productos</th>
+                <th>Total</th>
+                <th>Factura</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tabla"></tbody>
+          </table>
+        </div>
       </main>
     </div>
   </div>
 
   <script src="js/api.js"></script>
   <script src="js/nav.js"></script>
-  <script src="js/forms.js"></script>
   <script>
     requireAuth();
-    renderSidebar();
+    requireModulo('pedidos');
+    renderSidebar('pedidos');
 
     const msg = document.getElementById('msg');
-    let editId = null;
-    let estadoActual = null;
-    let productosCache = [];
-    document.getElementById('fecha').value = new Date().toISOString().slice(0, 10);
+    const yo = getUsuario();
+    const esCliente = yo.rol === 'CUSTOMER';
 
-    function limpiar() {
-      editId = null;
-      estadoActual = null;
-      document.getElementById('formTitle').textContent = 'Nuevo pedido';
-      document.getElementById('btnGuardar').textContent = 'Crear pedido';
-      document.getElementById('btnCancelar').style.display = 'none';
-      document.getElementById('fecha').value = new Date().toISOString().slice(0, 10);
-      document.getElementById('estado').value = 'pendiente';
-      document.getElementById('id_cliente').selectedIndex = 0;
-      document.getElementById('id_empleado').selectedIndex = 0;
+    if (esCliente) {
+      document.getElementById('tituloPagina').textContent = 'Mis pedidos';
+      document.getElementById('vistaCliente').style.display = 'block';
+    } else {
+      document.getElementById('vistaStaff').style.display = 'block';
     }
 
-    async function initSelects() {
-      await fillSelect('id_cliente', '/clientes', function (c) { return c.id + ' - ' + c.nombre; });
-      await fillSelect('id_empleado', '/empleados', function (e) {
-        return e.id + ' - ' + e.nombre + ' ' + e.apellido;
-      });
-      productosCache = await api('/productos');
-      const prodSelect = document.getElementById('det_producto');
-      prodSelect.innerHTML = '';
-      const firstProd = document.createElement('option');
-      firstProd.value = '';
-      firstProd.textContent = 'Seleccionar...';
-      firstProd.disabled = true;
-      firstProd.selected = true;
-      prodSelect.appendChild(firstProd);
-      productosCache.forEach(function (p) {
-        const opt = document.createElement('option');
-        opt.value = p.id;
-        opt.textContent = p.id + ' - ' + p.nombre + ' ($' + p.precio + ')';
-        prodSelect.appendChild(opt);
+    function money(v) {
+      return v != null && v !== '' ? ('$' + Number(v).toFixed(2)) : '-';
+    }
+
+    /* ---------- CLIENTE ---------- */
+    async function cargarPedidosCliente() {
+      const data = await api('/pedidos');
+      const tbody = document.getElementById('tablaCliente');
+      tbody.innerHTML = '';
+      data.forEach(function (p) {
+        const dets = (p.detalle_pedido || []).map(function (d) {
+          const nom = d.productos ? d.productos.nombre : ('#' + d.id_producto);
+          const pu = d.precio_unitario != null ? Number(d.precio_unitario) : 0;
+          const linea = Number(d.cantidad) * pu;
+          return nom + ' x' + d.cantidad + ' ($' + pu + ' c/u → $' + linea.toFixed(2) + ')';
+        }).join('; ') || '-';
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + p.id + '</td>' +
+          '<td>' + String(p.fecha).slice(0, 10) + '</td>' +
+          '<td><b>' + p.estado + '</b></td>' +
+          '<td>' + dets + '</td>' +
+          '<td>' + money(p.subtotal) + '</td>' +
+          '<td>' + money(p.iva) + '</td>' +
+          '<td><b>' + money(p.total) + '</b></td>';
+        tbody.appendChild(tr);
       });
     }
 
-    async function cargarPedidosSelect(lista) {
-      const el = document.getElementById('det_pedido');
-      const actual = el.value;
-      el.innerHTML = '';
-      const first = document.createElement('option');
-      first.value = '';
-      first.textContent = 'Seleccionar...';
-      first.disabled = true;
-      first.selected = true;
-      el.appendChild(first);
-      lista.forEach(function (p) {
-        const opt = document.createElement('option');
-        opt.value = p.id;
-        opt.textContent = p.id + ' - ' + String(p.fecha).slice(0, 10) + ' (' + p.estado + ')';
-        el.appendChild(opt);
+    async function cargarEnviosCliente() {
+      const data = await api('/envios');
+      const tbody = document.getElementById('tablaEnviosCliente');
+      tbody.innerHTML = '';
+      if (!data.length) {
+        tbody.innerHTML = '<tr><td colspan="6">Todavía no hay envíos registrados para tus pedidos.</td></tr>';
+        return;
+      }
+      data.forEach(function (e) {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + e.id + '</td>' +
+          '<td>#' + e.id_pedido + '</td>' +
+          '<td><b>' + e.estado + '</b></td>' +
+          '<td>' + (e.tipo_envio || '-') + '</td>' +
+          '<td>' + (e.fecha_envio ? String(e.fecha_envio).slice(0, 10) : '-') + '</td>' +
+          '<td>' + (e.direccion || '-') + '</td>';
+        tbody.appendChild(tr);
       });
-      if (actual) el.value = actual;
     }
 
+    document.getElementById('btnCargarCliente').onclick = async function () {
+      try {
+        await Promise.all([cargarPedidosCliente(), cargarEnviosCliente()]);
+        showMsg(msg, 'Lista actualizada', 'ok');
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    /* ---------- STAFF ---------- */
     async function cargar() {
       const data = await api('/pedidos');
-      await cargarPedidosSelect(data);
       const tbody = document.getElementById('tabla');
       tbody.innerHTML = '';
       data.forEach(function (p) {
+        const prods = (p.detalle_pedido || []).map(function (d) {
+          const nom = d.productos ? d.productos.nombre : ('#' + d.id_producto);
+          return nom + ' x' + d.cantidad;
+        }).join('; ') || '-';
         const tr = document.createElement('tr');
         tr.innerHTML =
           '<td>' + p.id + '</td>' +
           '<td>' + String(p.fecha).slice(0, 10) + '</td>' +
           '<td>' + (p.clientes ? p.clientes.nombre : p.id_cliente) + '</td>' +
-          '<td>' + (p.empleados ? (p.empleados.nombre + ' ' + p.empleados.apellido) : p.id_empleado) + '</td>' +
+          '<td>' + (p.empleados ? ((p.empleados.nombre || '') + ' ' + (p.empleados.apellido || '')).trim() : (p.id_empleado || '-')) + '</td>' +
           '<td>' + p.estado + '</td>' +
+          '<td>' + prods + '</td>' +
+          '<td>' + money(p.total) + '</td>' +
           '<td>' + (p.numero_factura || '-') + '</td>' +
           '<td class="acciones">' +
-            '<button data-edit="' + p.id + '">Editar</button>' +
+            '<a href="editar-pedido.html?id=' + p.id + '"><button type="button">Editar</button></a> ' +
             '<button class="danger" data-del="' + p.id + '">Eliminar</button>' +
           '</td>';
         tbody.appendChild(tr);
-      });
-
-      tbody.querySelectorAll('[data-edit]').forEach(function (btn) {
-        btn.onclick = async function () {
-          try {
-            const item = await api('/pedidos/' + btn.getAttribute('data-edit'));
-            editId = item.id;
-            estadoActual = item.estado || null;
-            document.getElementById('fecha').value = item.fecha ? String(item.fecha).slice(0, 10) : '';
-            setSelectValue('id_cliente', item.id_cliente);
-            setSelectValue('id_empleado', item.id_empleado);
-            document.getElementById('estado').value = item.estado || 'pendiente';
-            document.getElementById('formTitle').textContent = 'Editar pedido #' + item.id;
-            document.getElementById('btnGuardar').textContent = 'Guardar';
-            document.getElementById('btnCancelar').style.display = 'inline-block';
-            document.getElementById('det_pedido').value = item.id;
-            window.scrollTo(0, 0);
-          } catch (e) { showMsg(msg, e.message, 'error'); }
-        };
       });
 
       tbody.querySelectorAll('[data-del]').forEach(function (btn) {
@@ -196,74 +188,23 @@
           try {
             await api('/pedidos/' + btn.getAttribute('data-del'), { method: 'DELETE' });
             showMsg(msg, 'Pedido eliminado', 'ok');
-            if (String(editId) === btn.getAttribute('data-del')) limpiar();
             await cargar();
           } catch (e) { showMsg(msg, e.message, 'error'); }
         };
       });
     }
 
-    document.getElementById('det_producto').onchange = function () {
-      const id = Number(this.value);
-      const prod = productosCache.find(function (p) { return p.id === id; });
-      if (prod) document.getElementById('det_precio').value = prod.precio;
-    };
-
-    document.getElementById('btnCancelar').onclick = limpiar;
     document.getElementById('btnCargar').onclick = async function () {
       try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
       catch (e) { showMsg(msg, e.message, 'error'); }
     };
 
-    document.getElementById('btnGuardar').onclick = async function () {
-      try {
-        const estadoNuevo = document.getElementById('estado').value;
-        if (editId && estadoActual) {
-          validarTransicionPedidoFront(estadoActual, estadoNuevo);
-        }
-        const body = {
-          fecha: requireDate('fecha', 'fecha inválida'),
-          id_cliente: Number(requireSelect('id_cliente', 'cliente')),
-          id_empleado: Number(requireSelect('id_empleado', 'empleado')),
-          estado: estadoNuevo
-        };
-        if (editId) {
-          await api('/pedidos/' + editId, { method: 'PUT', body: JSON.stringify(body) });
-          showMsg(msg, 'Pedido actualizado', 'ok');
-        } else {
-          const creado = await api('/pedidos', { method: 'POST', body: JSON.stringify(body) });
-          showMsg(msg, 'Pedido creado id ' + creado.id, 'ok');
-          await cargar();
-          document.getElementById('det_pedido').value = creado.id;
-          limpiar();
-          return;
-        }
-        limpiar();
-        await cargar();
-      } catch (e) { showMsg(msg, e.message, 'error'); }
-    };
-
-    document.getElementById('btnDetalle').onclick = async function () {
-      try {
-        const id = requireSelect('det_pedido', 'pedido');
-        const idProducto = Number(requireSelect('det_producto', 'producto'));
-        const body = {
-          id_producto: idProducto,
-          cantidad: requireIntMin('det_cantidad', 1, 'La cantidad debe ser mayor a 0'),
-          precio_unitario: requireFloatMin('det_precio', 0, 'precio_unitario debe ser >= 0')
-        };
-        const prod = productosCache.find(function (p) { return p.id === idProducto; });
-        const serie = String(document.getElementById('det_serie').value || '').trim();
-        if (prod && prod.tiene_serie && !serie) {
-          throw new Error('Este producto requiere numero_serie');
-        }
-        if (serie) body.numero_serie = serie;
-        await api('/pedidos/' + id + '/detalle', { method: 'POST', body: JSON.stringify(body) });
-        showMsg(msg, 'Detalle agregado al pedido ' + id, 'ok');
-      } catch (e) { showMsg(msg, e.message, 'error'); }
-    };
-
-    initSelects().then(cargar).catch(function (e) { showMsg(msg, e.message, 'error'); });
+    if (esCliente) {
+      Promise.all([cargarPedidosCliente(), cargarEnviosCliente()])
+        .catch(function (e) { showMsg(msg, e.message, 'error'); });
+    } else {
+      cargar().catch(function (e) { showMsg(msg, e.message, 'error'); });
+    }
   </script>
 </body>
 </html>

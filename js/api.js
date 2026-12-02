@@ -10,6 +10,19 @@ function setToken(token) {
 
 function clearToken() {
   localStorage.removeItem('token');
+  localStorage.removeItem('usuario');
+}
+
+function setUsuario(usuario) {
+  localStorage.setItem('usuario', JSON.stringify(usuario || {}));
+}
+
+function getUsuario() {
+  try {
+    return JSON.parse(localStorage.getItem('usuario') || '{}');
+  } catch {
+    return {};
+  }
 }
 
 function requireAuth() {

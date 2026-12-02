@@ -42,7 +42,8 @@
   <script src="js/nav.js"></script>
   <script>
     requireAuth();
-    renderSidebar();
+    requireModulo('categorias');
+    renderSidebar('categorias');
 
     const msg = document.getElementById('msg');
     let editId = null;

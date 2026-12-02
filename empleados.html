@@ -11,38 +11,34 @@
     <div class="content">
       <main>
         <h1>Empleados</h1>
-        <p>Personal de la empresa (no es lo mismo que usuarios del sistema).</p>
+        <p>Alta RRHH: contrato + módulos que puede ver.</p>
 
-        <h2 id="formTitle">Nuevo empleado</h2>
+        <div id="msg" class="msg" style="display:none;"></div>
+
+        <h2>Altas nuevas</h2>
         <div class="row">
           <div>
-            <label>Nombre</label>
-            <input id="nombre" />
-          </div>
-          <div>
-            <label>Apellido</label>
-            <input id="apellido" />
+            <label>Empleado nuevo</label>
+            <select id="selNuevo">
+              <option value="">Seleccionar...</option>
+            </select>
           </div>
         </div>
         <div class="row">
           <div>
             <label>Puesto</label>
-            <input id="puesto" />
+            <input id="puesto" placeholder="ej: Repartidor, Vendedor" />
           </div>
           <div>
             <label>Salario</label>
             <input id="salario" type="number" min="0" step="0.01" />
           </div>
-        </div>
-        <div class="row">
           <div>
             <label>Fecha ingreso</label>
-            <input id="fecha_ingreso" type="date" required />
+            <input id="fecha_ingreso" type="date" />
           </div>
-          <div>
-            <label>Fecha nacimiento (mayor de 18)</label>
-            <input id="fecha_nacimiento" type="date" required />
-          </div>
+        </div>
+        <div class="row">
           <div>
             <label>Tipo contrato</label>
             <select id="tipo_contrato">
@@ -53,15 +49,22 @@
             </select>
           </div>
         </div>
+
+        <h3>Módulos</h3>
+        <div id="boxPermisos" class="perm-box" data-class="chk-permiso"></div>
+        <button id="btnAlta">Guardar alta RRHH</button>
+
+        <h2>Editar módulos</h2>
         <div class="row">
           <div>
-            <label>Localidad</label>
-            <select id="id_localidad"></select>
+            <label>Empleado</label>
+            <select id="selEdit">
+              <option value="">Seleccionar...</option>
+            </select>
           </div>
         </div>
-        <button id="btnGuardar">Crear</button>
-        <button id="btnCancelar" class="secondary" style="display:none;">Cancelar</button>
-        <div id="msg" class="msg" style="display:none;"></div>
+        <div id="boxPermisosEdit" class="perm-box" data-class="chk-permiso-edit"></div>
+        <button id="btnEditPermisos">Guardar módulos</button>
 
         <h2>Listado</h2>
         <button id="btnCargar" class="secondary">Actualizar lista</button>
@@ -72,10 +75,10 @@
               <th>Nombre</th>
               <th>Puesto</th>
               <th>Salario</th>
-              <th>Edad</th>
               <th>Contrato</th>
-              <th>Localidad</th>
-              <th>Acciones</th>
+              <th>RRHH</th>
+              <th>Módulos</th>
+              <th>User</th>
             </tr>
           </thead>
           <tbody id="tabla"></tbody>
@@ -86,119 +89,224 @@
 
   <script src="js/api.js"></script>
   <script src="js/nav.js"></script>
-  <script src="js/forms.js"></script>
   <script>
     requireAuth();
-    renderSidebar();
+    requireModulo('empleados');
+    renderSidebar('empleados');
 
     const msg = document.getElementById('msg');
-    let editId = null;
+    const yo = getUsuario();
+    if (yo.rol !== 'ADMIN') {
+      window.location.href = 'home.html';
+    }
 
-    function limpiar() {
-      editId = null;
-      document.getElementById('formTitle').textContent = 'Nuevo empleado';
-      document.getElementById('btnGuardar').textContent = 'Crear';
-      document.getElementById('btnCancelar').style.display = 'none';
-      ['nombre', 'apellido', 'puesto', 'salario', 'fecha_ingreso', 'fecha_nacimiento'].forEach(function (id) {
-        document.getElementById(id).value = '';
+    const GRUPOS = [
+      { titulo: 'Ventas', codigos: ['productos', 'clientes', 'pedidos', 'envios'] },
+      { titulo: 'Compras / stock', codigos: ['proveedores', 'compras', 'stock'] },
+      { titulo: 'Catálogo', codigos: ['categorias', 'paises', 'localidades', 'companias', 'sucursales'] },
+      { titulo: 'Admin', codigos: ['usuarios', 'empleados', 'historial'] }
+    ];
+
+    const PRESETS = {
+      vendedor: ['productos', 'clientes', 'pedidos', 'envios'],
+      repartidor: ['pedidos', 'envios'],
+      deposito: ['productos', 'proveedores', 'compras', 'stock'],
+      todo: null
+    };
+
+    let catalogoPermisos = [];
+    let listaEmpleados = [];
+
+    function porCodigo() {
+      const map = {};
+      catalogoPermisos.forEach(function (p) { map[p.codigo] = p; });
+      return map;
+    }
+
+    function renderChecks(boxId, className, selected) {
+      const box = document.getElementById(boxId);
+      const sel = selected || [];
+      const map = porCodigo();
+      let html = '<div class="perm-presets" data-target="' + className + '">' +
+        '<button type="button" data-preset="vendedor">Vendedor</button>' +
+        '<button type="button" data-preset="repartidor">Repartidor</button>' +
+        '<button type="button" data-preset="deposito">Depósito</button>' +
+        '<button type="button" data-preset="todo">Todos</button>' +
+        '<button type="button" data-preset="ninguno">Ninguno</button>' +
+        '</div>';
+
+      GRUPOS.forEach(function (g) {
+        const items = g.codigos.map(function (c) { return map[c]; }).filter(Boolean);
+        if (!items.length) return;
+        html += '<div class="perm-group"><h4>' + g.titulo + '</h4><div class="perm-grid">';
+        items.forEach(function (p) {
+          const checked = sel.indexOf(p.codigo) >= 0 ? ' checked' : '';
+          html += '<label><input type="checkbox" class="' + className + '" value="' + p.codigo + '"' + checked + '> ' +
+            p.nombre + '</label>';
+        });
+        html += '</div></div>';
       });
-      document.getElementById('tipo_contrato').value = 'efectivo';
-      document.getElementById('id_localidad').selectedIndex = 0;
+
+      // por si hay códigos nuevos no agrupados
+      const usados = {};
+      GRUPOS.forEach(function (g) {
+        g.codigos.forEach(function (c) { usados[c] = true; });
+      });
+      const extras = catalogoPermisos.filter(function (p) { return !usados[p.codigo]; });
+      if (extras.length) {
+        html += '<div class="perm-group"><h4>Otros</h4><div class="perm-grid">';
+        extras.forEach(function (p) {
+          const checked = sel.indexOf(p.codigo) >= 0 ? ' checked' : '';
+          html += '<label><input type="checkbox" class="' + className + '" value="' + p.codigo + '"' + checked + '> ' +
+            p.nombre + '</label>';
+        });
+        html += '</div></div>';
+      }
+
+      box.innerHTML = html;
+      box.querySelectorAll('.perm-presets button').forEach(function (btn) {
+        btn.onclick = function () {
+          aplicarPreset(className, btn.getAttribute('data-preset'));
+        };
+      });
     }
 
-    function getBody() {
-      return {
-        nombre: document.getElementById('nombre').value,
-        apellido: document.getElementById('apellido').value,
-        puesto: document.getElementById('puesto').value,
-        salario: requireFloatMin('salario', 0, 'El salario no puede ser negativo'),
-        fecha_ingreso: requireDate('fecha_ingreso', 'fecha_ingreso inválida'),
-        fecha_nacimiento: requireMayorDe18('fecha_nacimiento'),
-        tipo_contrato: document.getElementById('tipo_contrato').value,
-        id_localidad: optionalLocalidadId()
-      };
+    function aplicarPreset(className, nombre) {
+      let codes = [];
+      if (nombre === 'ninguno') codes = [];
+      else if (nombre === 'todo') codes = catalogoPermisos.map(function (p) { return p.codigo; });
+      else codes = PRESETS[nombre] || [];
+
+      document.querySelectorAll('.' + className).forEach(function (cb) {
+        cb.checked = codes.indexOf(cb.value) >= 0;
+      });
     }
 
-    async function initSelects() {
-      await fillSelect('id_localidad', '/localidades', labelLocalidad);
+    async function cargarPermisosChecks() {
+      catalogoPermisos = await api('/permisos');
+      renderChecks('boxPermisos', 'chk-permiso', []);
+      renderChecks('boxPermisosEdit', 'chk-permiso-edit', []);
+    }
+
+    function permisosSeleccionados(className) {
+      return Array.prototype.slice.call(document.querySelectorAll('.' + className + ':checked'))
+        .map(function (c) { return c.value; });
+    }
+
+    async function cargarNuevos() {
+      const sel = document.getElementById('selNuevo');
+      sel.innerHTML = '<option value="">Seleccionar...</option>';
+      const data = await api('/empleados/nuevos');
+      data.forEach(function (e) {
+        const opt = document.createElement('option');
+        opt.value = e.id;
+        const mail = e.user && e.user.email ? e.user.email : '';
+        opt.textContent = '#' + e.id + ' · ' + e.nombre + ' ' + e.apellido + (mail ? ' · ' + mail : '');
+        sel.appendChild(opt);
+      });
+    }
+
+    function llenarSelectEdit() {
+      const sel = document.getElementById('selEdit');
+      sel.innerHTML = '<option value="">Seleccionar...</option>';
+      listaEmpleados.filter(function (e) { return e.alta_rrhh; }).forEach(function (e) {
+        const opt = document.createElement('option');
+        opt.value = e.id;
+        opt.textContent = '#' + e.id + ' · ' + e.nombre + ' ' + e.apellido + ' · ' + e.puesto;
+        sel.appendChild(opt);
+      });
     }
 
     async function cargar() {
-      const data = await api('/empleados');
+      listaEmpleados = await api('/empleados');
+      llenarSelectEdit();
       const tbody = document.getElementById('tabla');
       tbody.innerHTML = '';
-      data.forEach(function (e) {
+      listaEmpleados.forEach(function (e) {
+        const mods = (e.empleado_permisos || []).map(function (ep) {
+          return ep.permisos ? ep.permisos.codigo : '';
+        }).filter(Boolean).join(', ') || '-';
         const tr = document.createElement('tr');
         tr.innerHTML =
           '<td>' + e.id + '</td>' +
           '<td>' + e.nombre + ' ' + e.apellido + '</td>' +
           '<td>' + e.puesto + '</td>' +
           '<td>' + e.salario + '</td>' +
-          '<td>' + (e.edad != null ? e.edad : '-') + '</td>' +
-          '<td>' + (e.tipo_contrato || '-') + '</td>' +
-          '<td>' + nombreLocalidad(e) + '</td>' +
-          '<td class="acciones">' +
-            '<button data-edit="' + e.id + '">Editar</button>' +
-            '<button class="danger" data-del="' + e.id + '">Eliminar</button>' +
-          '</td>';
+          '<td>' + e.tipo_contrato + '</td>' +
+          '<td>' + (e.alta_rrhh ? 'ok' : 'pendiente') + '</td>' +
+          '<td>' + mods + '</td>' +
+          '<td>' + (e.user ? (e.user.rol + ' · ' + (e.user.email || '')) : '-') + '</td>';
         tbody.appendChild(tr);
-      });
-
-      tbody.querySelectorAll('[data-edit]').forEach(function (btn) {
-        btn.onclick = async function () {
-          try {
-            const item = await api('/empleados/' + btn.getAttribute('data-edit'));
-            editId = item.id;
-            document.getElementById('nombre').value = item.nombre || '';
-            document.getElementById('apellido').value = item.apellido || '';
-            document.getElementById('puesto').value = item.puesto || '';
-            document.getElementById('salario').value = item.salario || '';
-            document.getElementById('fecha_ingreso').value = item.fecha_ingreso ? String(item.fecha_ingreso).slice(0, 10) : '';
-            document.getElementById('fecha_nacimiento').value = item.fecha_nacimiento ? String(item.fecha_nacimiento).slice(0, 10) : '';
-            document.getElementById('tipo_contrato').value = item.tipo_contrato || 'efectivo';
-            setSelectValue('id_localidad', item.id_localidad);
-            document.getElementById('formTitle').textContent = 'Editar empleado #' + item.id;
-            document.getElementById('btnGuardar').textContent = 'Guardar';
-            document.getElementById('btnCancelar').style.display = 'inline-block';
-            window.scrollTo(0, 0);
-          } catch (e) { showMsg(msg, e.message, 'error'); }
-        };
-      });
-
-      tbody.querySelectorAll('[data-del]').forEach(function (btn) {
-        btn.onclick = async function () {
-          if (!confirm('Eliminar empleado #' + btn.getAttribute('data-del') + '?')) return;
-          try {
-            await api('/empleados/' + btn.getAttribute('data-del'), { method: 'DELETE' });
-            showMsg(msg, 'Empleado eliminado', 'ok');
-            if (String(editId) === btn.getAttribute('data-del')) limpiar();
-            await cargar();
-          } catch (e) { showMsg(msg, e.message, 'error'); }
-        };
       });
     }
 
-    document.getElementById('btnCancelar').onclick = limpiar;
-    document.getElementById('btnCargar').onclick = async function () {
-      try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
-      catch (e) { showMsg(msg, e.message, 'error'); }
+    document.getElementById('selEdit').onchange = function () {
+      const id = Number(this.value);
+      const emp = listaEmpleados.find(function (e) { return e.id === id; });
+      const codes = emp
+        ? (emp.empleado_permisos || []).map(function (ep) {
+            return ep.permisos ? ep.permisos.codigo : '';
+          }).filter(Boolean)
+        : [];
+      renderChecks('boxPermisosEdit', 'chk-permiso-edit', codes);
     };
-    document.getElementById('btnGuardar').onclick = async function () {
+
+    document.getElementById('btnAlta').onclick = async function () {
       try {
-        const body = getBody();
-        if (editId) {
-          await api('/empleados/' + editId, { method: 'PUT', body: JSON.stringify(body) });
-          showMsg(msg, 'Empleado actualizado', 'ok');
-        } else {
-          await api('/empleados', { method: 'POST', body: JSON.stringify(body) });
-          showMsg(msg, 'Empleado creado', 'ok');
+        const id = Number(document.getElementById('selNuevo').value);
+        if (!id) throw new Error('Elegí un empleado nuevo');
+        const permisos = permisosSeleccionados('chk-permiso');
+        if (!permisos.length) throw new Error('Marcá al menos un módulo');
+        const body = {
+          puesto: document.getElementById('puesto').value.trim(),
+          salario: Number(document.getElementById('salario').value),
+          fecha_ingreso: document.getElementById('fecha_ingreso').value,
+          tipo_contrato: document.getElementById('tipo_contrato').value,
+          permisos: permisos
+        };
+        if (!body.puesto || !body.fecha_ingreso || !(body.salario >= 0)) {
+          throw new Error('Completá puesto, salario y fecha de ingreso');
         }
-        limpiar();
+        const r = await api('/empleados/' + id + '/completar-alta', {
+          method: 'POST',
+          body: JSON.stringify(body)
+        });
+        showMsg(msg, r.mensaje, 'ok');
+        document.getElementById('puesto').value = '';
+        document.getElementById('salario').value = '';
+        renderChecks('boxPermisos', 'chk-permiso', []);
+        await cargarNuevos();
         await cargar();
       } catch (e) { showMsg(msg, e.message, 'error'); }
     };
 
-    initSelects().then(cargar).catch(function (e) { showMsg(msg, e.message, 'error'); });
+    document.getElementById('btnEditPermisos').onclick = async function () {
+      try {
+        const id = Number(document.getElementById('selEdit').value);
+        if (!id) throw new Error('Elegí un empleado');
+        const permisos = permisosSeleccionados('chk-permiso-edit');
+        if (!permisos.length) throw new Error('Marcá al menos un módulo');
+        const r = await api('/empleados/' + id + '/permisos', {
+          method: 'PUT',
+          body: JSON.stringify({ permisos: permisos })
+        });
+        showMsg(msg, r.mensaje, 'ok');
+        await cargar();
+        document.getElementById('selEdit').value = String(id);
+        document.getElementById('selEdit').dispatchEvent(new Event('change'));
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    document.getElementById('btnCargar').onclick = async function () {
+      try {
+        await Promise.all([cargarPermisosChecks(), cargarNuevos(), cargar()]);
+        showMsg(msg, 'Lista actualizada', 'ok');
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
+
+    Promise.all([cargarPermisosChecks(), cargarNuevos(), cargar()]).catch(function (e) {
+      showMsg(msg, e.message, 'error');
+    });
   </script>
 </body>
 </html>

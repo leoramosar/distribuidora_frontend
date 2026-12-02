@@ -11,11 +11,26 @@
     <div class="content">
       <main>
         <h1>Usuarios</h1>
-        <p>Cuentas para entrar al sistema. Para crear uno: <a href="registro.html">Registro</a>.</p>
+        <p>Pendientes: aprobá como <b>cliente</b> o <b>empleado</b> (sin IDs manuales).</p>
 
         <div id="msg" class="msg" style="display:none;"></div>
-        <button id="btnCargar" class="secondary">Actualizar lista</button>
 
+        <h2>Pendientes (GUEST)</h2>
+        <button id="btnPendientes" class="secondary">Actualizar</button>
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>Nombre</th>
+              <th>Email</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tablaPendientes"></tbody>
+        </table>
+
+        <h2>Todos</h2>
+        <button id="btnCargar" class="secondary">Actualizar lista</button>
         <table>
           <thead>
             <tr>
@@ -23,7 +38,9 @@
               <th>Nombre</th>
               <th>Email</th>
               <th>Rol</th>
-              <th>Activo</th>
+              <th>Status</th>
+              <th>Cliente</th>
+              <th>Empleado</th>
             </tr>
           </thead>
           <tbody id="tabla"></tbody>
@@ -36,9 +53,77 @@
   <script src="js/nav.js"></script>
   <script>
     requireAuth();
-    renderSidebar();
+    requireModulo('usuarios');
+    renderSidebar('usuarios');
 
     const msg = document.getElementById('msg');
+    const yo = getUsuario();
+
+    async function cargarPendientes() {
+      const data = await api('/usuarios/pending');
+      const tbody = document.getElementById('tablaPendientes');
+      tbody.innerHTML = '';
+      if (!data.length) {
+        tbody.innerHTML = '<tr><td colspan="4">Sin pendientes</td></tr>';
+        return;
+      }
+      data.forEach(function (u) {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + u.id + '</td>' +
+          '<td>' + u.nombre + '</td>' +
+          '<td>' + (u.email || '-') + '</td>' +
+          '<td class="acciones"></td>';
+        const td = tr.lastElementChild;
+
+        if (yo.rol === 'ADMIN') {
+          const bCliente = document.createElement('button');
+          bCliente.textContent = '→ Cliente';
+          bCliente.onclick = async function () {
+            try {
+              const r = await api('/usuarios/' + u.id + '/aprobar-cliente', { method: 'POST', body: '{}' });
+              showMsg(msg, r.mensaje, 'ok');
+              await cargarPendientes();
+              await cargar();
+            } catch (e) { showMsg(msg, e.message, 'error'); }
+          };
+
+          const bEmp = document.createElement('button');
+          bEmp.textContent = '→ Empleado';
+          bEmp.onclick = async function () {
+            try {
+              const r = await api('/usuarios/' + u.id + '/aprobar-empleado', { method: 'POST', body: '{}' });
+              showMsg(msg, r.mensaje, 'ok');
+              await cargarPendientes();
+              await cargar();
+            } catch (e) { showMsg(msg, e.message, 'error'); }
+          };
+
+          const bRechazo = document.createElement('button');
+          bRechazo.className = 'secondary';
+          bRechazo.textContent = 'Rechazar';
+          bRechazo.onclick = async function () {
+            try {
+              const r = await api('/usuarios/' + u.id + '/rechazar', {
+                method: 'POST',
+                body: JSON.stringify({ motivo: 'Rechazado por ADMIN' })
+              });
+              showMsg(msg, r.mensaje, 'ok');
+              await cargarPendientes();
+              await cargar();
+            } catch (e) { showMsg(msg, e.message, 'error'); }
+          };
+
+          td.appendChild(bCliente);
+          td.appendChild(document.createTextNode(' '));
+          td.appendChild(bEmp);
+          td.appendChild(document.createTextNode(' '));
+          td.appendChild(bRechazo);
+        }
+
+        tbody.appendChild(tr);
+      });
+    }
 
     async function cargar() {
       const data = await api('/usuarios');
@@ -51,21 +136,28 @@
           '<td>' + u.nombre + '</td>' +
           '<td>' + (u.email || '-') + '</td>' +
           '<td>' + u.rol + '</td>' +
-          '<td>' + (u.activo ? 'si' : 'no') + '</td>';
+          '<td>' + u.account_status + '</td>' +
+          '<td>' + (u.id_cliente || '-') + '</td>' +
+          '<td>' + (u.id_empleado || '-') + '</td>';
         tbody.appendChild(tr);
       });
     }
+
+    document.getElementById('btnPendientes').onclick = async function () {
+      try {
+        await cargarPendientes();
+        showMsg(msg, 'Pendientes actualizados', 'ok');
+      } catch (e) { showMsg(msg, e.message, 'error'); }
+    };
 
     document.getElementById('btnCargar').onclick = async function () {
       try {
         await cargar();
         showMsg(msg, 'Lista actualizada', 'ok');
-      } catch (e) {
-        showMsg(msg, e.message, 'error');
-      }
+      } catch (e) { showMsg(msg, e.message, 'error'); }
     };
 
-    cargar().catch(function (e) {
+    Promise.all([cargarPendientes(), cargar()]).catch(function (e) {
       showMsg(msg, e.message, 'error');
     });
   </script>

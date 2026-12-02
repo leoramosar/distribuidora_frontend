@@ -34,7 +34,8 @@
   <script src="js/nav.js"></script>
   <script>
     requireAuth();
-    renderSidebar();
+    requireModulo('historial');
+    renderSidebar('auditoria');
     const msg = document.getElementById('msg');
 
     async function cargar() {

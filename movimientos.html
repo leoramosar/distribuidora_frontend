@@ -35,7 +35,8 @@
   <script src="js/nav.js"></script>
   <script>
     requireAuth();
-    renderSidebar();
+    requireModulo('stock');
+    renderSidebar('movimientos');
     const msg = document.getElementById('msg');
 
     async function cargar() {

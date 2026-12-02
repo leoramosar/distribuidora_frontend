@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mi perfil - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Mi perfil de empleado</h1>
+        <p>Podés corregir nombre y apellido si hace falta, y completar el resto.</p>
+
+        <div id="msg" class="msg" style="display:none;"></div>
+
+        <div class="row">
+          <div>
+            <label>Nombre</label>
+            <input id="nombre" />
+          </div>
+          <div>
+            <label>Apellido</label>
+            <input id="apellido" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Fecha de nacimiento</label>
+            <input id="fecha_nacimiento" type="date" />
+          </div>
+          <div>
+            <label>Localidad</label>
+            <select id="id_localidad"></select>
+          </div>
+        </div>
+        <button id="btnGuardar">Guardar</button>
+
+        <h2>Estado</h2>
+        <p id="estado"></p>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/forms.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar('mi-perfil');
+
+    const msg = document.getElementById('msg');
+    const yo = getUsuario();
+
+    // Solo empleados: el ADMIN no usa perfil laboral
+    if (yo.rol !== 'EMPLOYEE') {
+      window.location.href = 'home.html';
+    }
+
+    // Mostrar ya el nombre del registro (localStorage / login)
+    document.getElementById('nombre').value = yo.nombre || '';
+    document.getElementById('apellido').value = yo.apellido || '';
+
+    async function init() {
+      try {
+        const me = await api('/usuarios/me');
+        setUsuario(me);
+        renderSidebar('mi-perfil');
+        document.getElementById('nombre').value = me.nombre || '';
+        document.getElementById('apellido').value = me.apellido || '';
+      } catch (e) {
+        showMsg(msg, e.message, 'error');
+      }
+
+      try {
+        await fillSelect('id_localidad', '/localidades', function (l) {
+          return l.id + ' - ' + l.nombre;
+        });
+      } catch (e) {
+        showMsg(msg, 'No se pudieron cargar localidades: ' + e.message, 'error');
+      }
+
+      try {
+        const emp = await api('/empleados/mi-perfil');
+        if (!document.getElementById('nombre').value) {
+          document.getElementById('nombre').value = emp.nombre || '';
+        }
+        if (!document.getElementById('apellido').value) {
+          document.getElementById('apellido').value = emp.apellido || '';
+        }
+        document.getElementById('fecha_nacimiento').value = emp.fecha_nacimiento
+          ? String(emp.fecha_nacimiento).slice(0, 10)
+          : '';
+        if (emp.id_localidad) setSelectValue('id_localidad', emp.id_localidad);
+        document.getElementById('estado').textContent =
+          'RRHH: ' + (emp.alta_rrhh ? 'completo' : 'pendiente ADMIN') +
+          ' · Perfil: ' + (emp.perfil_completo ? 'completo' : 'pendiente');
+      } catch (e) {
+        showMsg(msg, e.message, 'error');
+      }
+    }
+
+    document.getElementById('btnGuardar').onclick = async function () {
+      try {
+        const body = {
+          nombre: document.getElementById('nombre').value.trim(),
+          apellido: document.getElementById('apellido').value.trim(),
+          fecha_nacimiento: document.getElementById('fecha_nacimiento').value,
+          id_localidad: document.getElementById('id_localidad').value
+            ? Number(document.getElementById('id_localidad').value)
+            : null
+        };
+        if (!body.nombre || !body.apellido || !body.fecha_nacimiento) {
+          throw new Error('Completá nombre, apellido y fecha de nacimiento');
+        }
+        const nac = new Date(body.fecha_nacimiento + 'T00:00:00');
+        const hoy = new Date();
+        let edad = hoy.getFullYear() - nac.getFullYear();
+        const m = hoy.getMonth() - nac.getMonth();
+        if (m < 0 || (m === 0 && hoy.getDate() < nac.getDate())) edad--;
+        if (edad < 18) {
+          throw new Error('El empleado debe ser mayor de 18 años');
+        }
+        const r = await api('/empleados/mi-perfil', {
+          method: 'PUT',
+          body: JSON.stringify(body)
+        });
+        showMsg(msg, r.mensaje, 'ok');
+        await init();
+      } catch (e) {
+        showMsg(msg, e.message, 'error');
+      }
+    };
+
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mis datos - Distribuidora</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="content">
+      <main>
+        <h1>Mis datos de entrega</h1>
+        <p>Completá dirección y localidad. Se usan al generar el envío de tus pedidos.</p>
+
+        <div id="msg" class="msg" style="display:none;"></div>
+
+        <div class="row">
+          <div>
+            <label>Nombre</label>
+            <input id="nombre" disabled />
+          </div>
+          <div>
+            <label>Email</label>
+            <input id="email" disabled />
+          </div>
+        </div>
+        <label>Dirección</label>
+        <input id="direccion" placeholder="Calle, número, barrio..." />
+        <div class="row">
+          <div>
+            <label>Localidad</label>
+            <select id="id_localidad"></select>
+          </div>
+          <div>
+            <label>Teléfono</label>
+            <input id="telefono" />
+          </div>
+          <div>
+            <label>CUIT (opcional)</label>
+            <input id="cuit" />
+          </div>
+        </div>
+        <button id="btnGuardar">Guardar</button>
+        <p id="estado" style="margin-top:12px;"></p>
+      </main>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/forms.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar('perfil-cliente');
+
+    const msg = document.getElementById('msg');
+    const yo = getUsuario();
+    if (yo.rol !== 'CUSTOMER') {
+      window.location.href = 'home.html';
+    }
+
+    async function init() {
+      try {
+        await fillSelect('id_localidad', '/localidades', function (l) {
+          return l.id + ' - ' + l.nombre + (l.pais ? ' (' + l.pais.nombre + ')' : '');
+        });
+      } catch (e) {
+        showMsg(msg, 'No se pudieron cargar localidades: ' + e.message, 'error');
+      }
+
+      try {
+        const me = await api('/usuarios/me');
+        setUsuario(me);
+        renderSidebar('perfil-cliente');
+        document.getElementById('nombre').value =
+          [me.nombre, me.apellido].filter(Boolean).join(' ');
+        document.getElementById('email').value = me.email || '';
+        const c = me.clientes || {};
+        document.getElementById('direccion').value = c.direccion || '';
+        document.getElementById('telefono').value = c.telefono || '';
+        document.getElementById('cuit').value = c.cuit || '';
+        if (c.id_localidad) setSelectValue('id_localidad', c.id_localidad);
+        document.getElementById('estado').textContent = me.perfil_completo
+          ? 'Perfil de entrega: completo'
+          : 'Perfil de entrega: incompleto (faltan dirección y/o localidad)';
+      } catch (e) {
+        showMsg(msg, e.message, 'error');
+      }
+    }
+
+    document.getElementById('btnGuardar').onclick = async function () {
+      try {
+        const body = {
+          direccion: document.getElementById('direccion').value.trim(),
+          telefono: document.getElementById('telefono').value.trim(),
+          cuit: document.getElementById('cuit').value.trim(),
+          id_localidad: document.getElementById('id_localidad').value
+            ? Number(document.getElementById('id_localidad').value)
+            : null
+        };
+        if (!body.direccion || !body.id_localidad) {
+          throw new Error('Completá dirección y localidad');
+        }
+        const r = await api('/usuarios/mi-cliente', {
+          method: 'PUT',
+          body: JSON.stringify(body)
+        });
+        showMsg(msg, r.mensaje, 'ok');
+        await init();
+      } catch (e) {
+        showMsg(msg, e.message, 'error');
+      }
+    };
+
+    init();
+  </script>
+</body>
+</html>

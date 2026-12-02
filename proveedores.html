@@ -54,7 +54,8 @@
   <script src="js/forms.js"></script>
   <script>
     requireAuth();
-    renderSidebar();
+    requireModulo('proveedores');
+    renderSidebar('proveedores');
 
     const msg = document.getElementById('msg');
     let editId = null;

@@ -11,54 +11,58 @@
     <div class="content">
       <main>
         <h1>Productos</h1>
+        <p id="avisoCliente" style="display:none;">Catálogo de la distribuidora. Para pedir, andá a <a href="crear-pedido.html">Crear pedido</a>.</p>
 
-        <h2 id="formTitle">Nuevo producto</h2>
-        <div class="row">
-          <div>
-            <label>Nombre</label>
-            <input id="nombre" />
+        <div id="formBox">
+          <h2 id="formTitle">Nuevo producto</h2>
+          <div class="row">
+            <div>
+              <label>Nombre</label>
+              <input id="nombre" />
+            </div>
+            <div>
+              <label>Precio</label>
+              <input id="precio" type="number" min="0" step="0.01" />
+            </div>
+            <div>
+              <label>Stock</label>
+              <input id="stock" type="number" min="0" step="1" value="0" />
+            </div>
           </div>
-          <div>
-            <label>Precio</label>
-            <input id="precio" type="number" min="0" step="0.01" />
+          <div class="row">
+            <div>
+              <label>Categoria</label>
+              <select id="id_categoria"></select>
+            </div>
+            <div>
+              <label>Proveedor</label>
+              <select id="id_proveedor"></select>
+            </div>
+            <div>
+              <label>Tiene serie</label>
+              <select id="tiene_serie">
+                <option value="false">No</option>
+                <option value="true">Si</option>
+              </select>
+            </div>
           </div>
-          <div>
-            <label>Stock</label>
-            <input id="stock" type="number" min="0" step="1" value="0" />
+          <div class="row">
+            <div>
+              <label>Caducidad</label>
+              <select id="caducidad">
+                <option value="false">No</option>
+                <option value="true">Si</option>
+              </select>
+            </div>
+            <div id="boxVencimiento">
+              <label>Fecha vencimiento</label>
+              <input id="fecha_vencimiento" type="date" />
+            </div>
           </div>
+          <button id="btnGuardar">Crear</button>
+          <button id="btnCancelar" class="secondary" style="display:none;">Cancelar</button>
         </div>
-        <div class="row">
-          <div>
-            <label>Categoria</label>
-            <select id="id_categoria"></select>
-          </div>
-          <div>
-            <label>Proveedor</label>
-            <select id="id_proveedor"></select>
-          </div>
-          <div>
-            <label>Tiene serie</label>
-            <select id="tiene_serie">
-              <option value="false">No</option>
-              <option value="true">Si</option>
-            </select>
-          </div>
-        </div>
-        <div class="row">
-          <div>
-            <label>Caducidad</label>
-            <select id="caducidad">
-              <option value="false">No</option>
-              <option value="true">Si</option>
-            </select>
-          </div>
-          <div id="boxVencimiento">
-            <label>Fecha vencimiento</label>
-            <input id="fecha_vencimiento" type="date" />
-          </div>
-        </div>
-        <button id="btnGuardar">Crear</button>
-        <button id="btnCancelar" class="secondary" style="display:none;">Cancelar</button>
+
         <div id="msg" class="msg" style="display:none;"></div>
 
         <h2>Listado</h2>
@@ -75,7 +79,7 @@
               <th>Serie</th>
               <th>Caducidad</th>
               <th>Vencimiento</th>
-              <th>Acciones</th>
+              <th id="thAcciones">Acciones</th>
             </tr>
           </thead>
           <tbody id="tabla"></tbody>
@@ -89,10 +93,25 @@
   <script src="js/forms.js"></script>
   <script>
     requireAuth();
-    renderSidebar();
+    requireModulo('productos');
+    renderSidebar('productos');
 
     const msg = document.getElementById('msg');
+    const yo = getUsuario();
+    if (yo.rol === 'GUEST' || yo.account_status === 'pending') {
+      window.location.href = 'home.html';
+    }
+    const puedeEditar = yo.rol === 'ADMIN';
     let editId = null;
+
+    if (yo.rol === 'CUSTOMER') {
+      document.getElementById('avisoCliente').style.display = 'block';
+    }
+
+    if (!puedeEditar) {
+      document.getElementById('formBox').style.display = 'none';
+      document.getElementById('thAcciones').style.display = 'none';
+    }
 
     function toggleVencimiento() {
       const si = document.getElementById('caducidad').value === 'true';
@@ -122,6 +141,7 @@
     }
 
     async function initSelects() {
+      if (!puedeEditar) return;
       await fillSelect('id_categoria', '/categorias', function (c) { return c.id + ' - ' + c.nombre; });
       await fillSelect('id_proveedor', '/proveedores', function (p) { return p.id + ' - ' + p.nombre; });
       toggleVencimiento();
@@ -133,7 +153,7 @@
       tbody.innerHTML = '';
       data.forEach(function (p) {
         const tr = document.createElement('tr');
-        tr.innerHTML =
+        let html =
           '<td>' + p.id + '</td>' +
           '<td>' + p.nombre + '</td>' +
           '<td>' + p.precio + '</td>' +
@@ -142,13 +162,19 @@
           '<td>' + (p.proveedores ? p.proveedores.nombre : (p.id_proveedor || '-')) + '</td>' +
           '<td>' + (p.tiene_serie ? 'si' : 'no') + '</td>' +
           '<td>' + (p.caducidad ? 'si' : 'no') + '</td>' +
-          '<td>' + textoVencimiento(p) + '</td>' +
-          '<td class="acciones">' +
-            '<button data-edit="' + p.id + '">Editar</button>' +
-            '<button class="danger" data-del="' + p.id + '">Eliminar</button>' +
-          '</td>';
+          '<td>' + textoVencimiento(p) + '</td>';
+        if (puedeEditar) {
+          html +=
+            '<td class="acciones">' +
+              '<button data-edit="' + p.id + '">Editar</button>' +
+              '<button class="danger" data-del="' + p.id + '">Eliminar</button>' +
+            '</td>';
+        }
+        tr.innerHTML = html;
         tbody.appendChild(tr);
       });
+
+      if (!puedeEditar) return;
 
       tbody.querySelectorAll('[data-edit]').forEach(function (btn) {
         btn.onclick = async function () {
@@ -185,39 +211,42 @@
       });
     }
 
-    document.getElementById('caducidad').onchange = toggleVencimiento;
-    document.getElementById('btnCancelar').onclick = limpiar;
+    if (puedeEditar) {
+      document.getElementById('caducidad').onchange = toggleVencimiento;
+      document.getElementById('btnCancelar').onclick = limpiar;
+      document.getElementById('btnGuardar').onclick = async function () {
+        try {
+          const caducidad = document.getElementById('caducidad').value === 'true';
+          const venc = document.getElementById('fecha_vencimiento').value;
+          if (caducidad && !venc) {
+            throw new Error('Si caducidad es si, fecha_vencimiento es obligatoria');
+          }
+          const body = {
+            nombre: document.getElementById('nombre').value,
+            precio: requireFloatMin('precio', 0, 'El precio no puede ser negativo'),
+            stock: requireIntMin('stock', 0, 'El stock no puede ser negativo'),
+            id_categoria: Number(requireSelect('id_categoria', 'categoria')),
+            id_proveedor: Number(requireSelect('id_proveedor', 'proveedor')),
+            tiene_serie: document.getElementById('tiene_serie').value === 'true',
+            caducidad: caducidad,
+            fecha_vencimiento: caducidad ? venc : null
+          };
+          if (editId) {
+            await api('/productos/' + editId, { method: 'PUT', body: JSON.stringify(body) });
+            showMsg(msg, 'Producto actualizado', 'ok');
+          } else {
+            await api('/productos', { method: 'POST', body: JSON.stringify(body) });
+            showMsg(msg, 'Producto creado', 'ok');
+          }
+          limpiar();
+          await cargar();
+        } catch (e) { showMsg(msg, e.message, 'error'); }
+      };
+    }
+
     document.getElementById('btnCargar').onclick = async function () {
       try { await cargar(); showMsg(msg, 'Lista actualizada', 'ok'); }
       catch (e) { showMsg(msg, e.message, 'error'); }
-    };
-    document.getElementById('btnGuardar').onclick = async function () {
-      try {
-        const caducidad = document.getElementById('caducidad').value === 'true';
-        const venc = document.getElementById('fecha_vencimiento').value;
-        if (caducidad && !venc) {
-          throw new Error('Si caducidad es si, fecha_vencimiento es obligatoria');
-        }
-        const body = {
-          nombre: document.getElementById('nombre').value,
-          precio: requireFloatMin('precio', 0, 'El precio no puede ser negativo'),
-          stock: requireIntMin('stock', 0, 'El stock no puede ser negativo'),
-          id_categoria: Number(requireSelect('id_categoria', 'categoria')),
-          id_proveedor: Number(requireSelect('id_proveedor', 'proveedor')),
-          tiene_serie: document.getElementById('tiene_serie').value === 'true',
-          caducidad: caducidad,
-          fecha_vencimiento: caducidad ? venc : null
-        };
-        if (editId) {
-          await api('/productos/' + editId, { method: 'PUT', body: JSON.stringify(body) });
-          showMsg(msg, 'Producto actualizado', 'ok');
-        } else {
-          await api('/productos', { method: 'POST', body: JSON.stringify(body) });
-          showMsg(msg, 'Producto creado', 'ok');
-        }
-        limpiar();
-        await cargar();
-      } catch (e) { showMsg(msg, e.message, 'error'); }
     };
 
     initSelects().then(cargar).catch(function (e) { showMsg(msg, e.message, 'error'); });

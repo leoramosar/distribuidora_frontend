@@ -72,7 +72,8 @@
   <script src="js/forms.js"></script>
   <script>
     requireAuth();
-    renderSidebar();
+    requireModulo('compras');
+    renderSidebar('compras');
     const msg = document.getElementById('msg');
     document.getElementById('fecha').value = hoyISO();
 
